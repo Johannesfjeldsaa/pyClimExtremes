@@ -8,6 +8,7 @@ INDEX_REGISTRY for discovery and computation.
 from .temperature_indices import *
 from .precipitation_indices import *
 from .quantile_indices import *
+from .compute_frequencies import *
 
 # Expose only core workflow functions
 from .registry import (

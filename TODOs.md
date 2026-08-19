@@ -35,4 +35,5 @@
 * Test another backend: fortran, c++
 * faster io
 * logo
+* threshold file computation for seasons and months, not fixing `prepare_time_groupings()` to "yr"
 

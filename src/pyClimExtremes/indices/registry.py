@@ -91,7 +91,6 @@ def register_index(cls):
         )
     return cls
 
-
 def get_creatable_indices(
     subset:     str = "all",
     print_msg:  bool = False,
@@ -277,10 +276,57 @@ def resolve_indices(
     logger.debug(f"Resolved indices to compute: {index_list}")
     return index_list
 
+# =========================================================================== #
+# === Frequency registry ==================================================== #
+# =========================================================================== #
+ALL_FREQUENCIES = {}
+UMBRELLA_FREQUENCIES = {}
+SEASON_FREQUENCIES = {}
+MONTH_FREQUENCIES = {}
+
+def register_compute_frequency(cls):
+    """Register a new compute frequency in the global registry.
+
+    Parameters
+    ----------
+    frequency : CustomComputeFrequency
+        The compute frequency to register.
+
+    Raises
+    ------
+    ValueError
+        If the frequency name is already registered.
+    """
+    if not hasattr(cls, "name"):
+        raise ValueError(f"{cls.__name__} must define a 'name' attribute.")
+    if cls.name in UMBRELLA_FREQUENCIES or cls.name in SEASON_FREQUENCIES or cls.name in MONTH_FREQUENCIES:
+        raise ValueError(f"Frequency '{cls.name}' is already registered.")
+    ALL_FREQUENCIES[cls.name] = cls
+    if cls.fq_type == "umbrella":
+        UMBRELLA_FREQUENCIES[cls.name] = cls
+    elif cls.fq_type == "season":
+        SEASON_FREQUENCIES[cls.name] = cls
+    elif cls.fq_type == "month":
+        MONTH_FREQUENCIES[cls.name] = cls
+    else:
+        raise ValueError(f"Invalid frequency type '{cls.fq_type}' for frequency '{cls.name}'.")
+
+    return cls
+
+def get_frequency_definition(compute_fq: str):
+    try:
+        return ALL_FREQUENCIES[compute_fq]
+    except KeyError as exc:
+        err_msg = (
+            f"Unsupported compute_fq '{compute_fq}', expected one of: "
+            f"{', '.join(sorted(ALL_FREQUENCIES))}"
+        )
+        logger.error(err_msg, stack_info=True)
+        raise ValueError(err_msg) from exc
 
 def resolve_frequencies(
     frequencies: str | list[str],
-):
+) -> list[str]:
     """Check and resolve the list of frequencies to compute.
 
     Parameters
@@ -294,21 +340,36 @@ def resolve_frequencies(
     ValueError
         If any requested frequency is not supported.
     """
-    supported_frequencies = ["mon", "yr"]
-    if frequencies == "all":
-        frequency_list = supported_frequencies
+    supported_frequencies = list(ALL_FREQUENCIES.keys())
+    mon_in_frequencies = "mon" in frequencies if isinstance(frequencies, list) else frequencies == "mon"
+    season_in_frequencies = "season" in frequencies if isinstance(frequencies, list) else frequencies == "season"
+    if frequencies == "all" or (
+        isinstance(frequencies, list) and "all" in frequencies
+    ):
+        frequency_list = list(UMBRELLA_FREQUENCIES)
     else:
         frequency_list = []
         if not isinstance(frequencies, list):
             frequencies = [frequencies]
+
+        if mon_in_frequencies:
+            # If "mon" is requested, remove individual months if present
+            frequencies = [fq for fq in frequencies if fq not in MONTH_FREQUENCIES]
+        if season_in_frequencies:
+            # If "season" is requested, remove individual seasons if present
+            frequencies = [fq for fq in frequencies if fq not in SEASON_FREQUENCIES]
+
         for fq in frequencies:
             if fq not in supported_frequencies:
                 err_msg = (
                     f"Frequency '{fq}' is not supported."
-                    f" Supported frequencies are: {supported_frequencies}"
+                    " Supported frequencies are:"
                 )
+                for freq in supported_frequencies:
+                    err_msg += f"\n  • {freq}: {get_frequency_definition(freq).description}"
                 logger.error(err_msg)
                 raise ValueError(err_msg)
+
             frequency_list.append(fq)
     logger.debug(f"Resolved frequencies to compute: {frequency_list}")
     return frequency_list

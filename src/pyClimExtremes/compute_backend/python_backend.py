@@ -15,12 +15,11 @@ from pyClimExtremes.compute_backend.python_backend_helper_methods import (
     max_spell_length_by_group,
     sum_spell_days_by_group,
 )
+from pyClimExtremes.indices.registry import (
+    ALL_FREQUENCIES, get_frequency_definition
+)
 
 logger = get_logger(__name__)
-
-supported_compute_frequencies = ["mon", "yr"]
-scf_str = ", ".join(supported_compute_frequencies)
-
 
 def _normalize_dates_sequence(dates: Any) -> list[Any]:
     """Convert num2date output to a concrete sequence for downstream iteration."""
@@ -38,10 +37,10 @@ def check_supported_compute_frequencies(
 
     @wraps(func)
     def wrapper(self, compute_fq, *args, **kwargs):
-        if compute_fq not in supported_compute_frequencies:
+        if compute_fq not in self.supported_compute_frequencies:
             err_msg = (
                 f"Unsupported compute_fq '{compute_fq}', expected one of: "
-                f"{scf_str}"
+                f"{self.scf_str}"
             )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
@@ -68,6 +67,9 @@ class PythonBackend:
     """Python backend for ETCCDI index calculations."""
 
     def __init__(self, use_cuda_if_available: bool = True):
+        self.backend_name = "python"
+        self.supported_compute_frequencies = set(ALL_FREQUENCIES)
+        self.scf_str = ", ".join(sorted(self.supported_compute_frequencies))
         self.use_cuda = use_cuda_if_available and _cuda_available()
         self._temperature_quantiles_estimation = partial(
             temperature_quantiles_estimation, use_cuda=self.use_cuda
@@ -98,24 +100,14 @@ class PythonBackend:
         dates = _normalize_dates_sequence(
             num2date(time_array, units=time_units, calendar=calendar)
         )
+        frequency = get_frequency_definition(compute_fq)
         years = np.fromiter(
             (d.year for d in dates), dtype=int, count=len(time_array)
         )
-
-        if compute_fq == "mon":
-            months = np.fromiter(
-                (d.month for d in dates), dtype=int, count=len(time_array)
-            )
-            group_key = years * 12 + (months - 1)
-        elif compute_fq == "yr":
-            group_key = years
-        else:
-            err_msg = (
-                f"Unsupported compute_fq '{compute_fq}', expected one of"
-                ", ".join(supported_compute_frequencies)
-            )
-            logger.error(err_msg, stack_info=True)
-            raise ValueError(err_msg)
+        months = np.fromiter(
+            (d.month for d in dates), dtype=int, count=len(time_array)
+        )
+        group_key = frequency.group_key_factory()(years, months)
 
         if group_index is None:
             _, inv = np.unique(group_key, return_inverse=True)
@@ -147,21 +139,12 @@ class PythonBackend:
         years = np.fromiter(
             (d.year for d in dates), dtype=int, count=len(time_array)
         )
+        months = np.fromiter(
+            (d.month for d in dates), dtype=int, count=len(time_array)
+        )
 
-        if compute_fq == "mon":
-            months = np.fromiter(
-                (d.month for d in dates), dtype=int, count=len(time_array)
-            )
-            group_key = years * 12 + (months - 1)
-        elif compute_fq == "yr":
-            group_key = years
-        else:
-            err_msg = (
-                f"Unsupported compute_fq '{compute_fq}', expected one of",
-                scf_str,
-            )
-            logger.error(err_msg, stack_info=True)
-            raise ValueError(err_msg)
+        frequency = get_frequency_definition(compute_fq)
+        group_key = frequency.group_key_factory()(years, months)
 
         uniq, inv = np.unique(group_key, return_inverse=True)
         return uniq, inv
