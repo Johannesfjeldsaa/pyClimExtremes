@@ -48,6 +48,17 @@ def check_supported_compute_frequencies(
 
     return wrapper
 
+def _masked_group_inv(frequency, years: np.ndarray, months: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Group only timesteps whose month belongs to the frequency; others get -1."""
+    group_key = frequency.group_key_factory()(years, months)
+    valid_mask = np.isin(months, frequency.months)
+
+    inv = np.full(group_key.shape, -1, dtype=int)
+    uniq, valid_inv = np.unique(group_key[valid_mask], return_inverse=True)
+    inv[valid_mask] = valid_inv
+    return uniq, inv
+
+
 def _cuda_available() -> bool:
     """Check CUDA availability by probing the driver directly.
 
@@ -107,10 +118,9 @@ class PythonBackend:
         months = np.fromiter(
             (d.month for d in dates), dtype=int, count=len(time_array)
         )
-        group_key = frequency.group_key_factory()(years, months)
 
         if group_index is None:
-            _, inv = np.unique(group_key, return_inverse=True)
+            _, inv = _masked_group_inv(frequency, years, months)
         else:
             inv = group_index
 
@@ -144,10 +154,7 @@ class PythonBackend:
         )
 
         frequency = get_frequency_definition(compute_fq)
-        group_key = frequency.group_key_factory()(years, months)
-
-        uniq, inv = np.unique(group_key, return_inverse=True)
-        return uniq, inv
+        return _masked_group_inv(frequency, years, months)
 
     def _aggregate_by_group(
         self,

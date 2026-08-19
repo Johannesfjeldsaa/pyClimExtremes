@@ -41,6 +41,10 @@ class mon(CustomComputeFrequency):
     def group_key_factory(cls):
         return lambda years, months: years * 12 + (months - 1)
 
+def year_group_key_factory(years, months):
+    """Group key factory for yearly frequency."""
+    return years
+
 @register_compute_frequency
 class yr(CustomComputeFrequency):
     """Yearly frequency (all months aggregated to a single year)"""
@@ -51,7 +55,7 @@ class yr(CustomComputeFrequency):
 
     @classmethod
     def group_key_factory(cls):
-        return lambda years, months: years
+        return year_group_key_factory
 
 class season(CustomComputeFrequency):
     """Seasonal frequency (standard seasons: DJF, MAM, JJA, SON)"""
@@ -62,7 +66,6 @@ class season(CustomComputeFrequency):
 
 
 # === Specific seasonal and monthly frequencies ===
-
 class djf(CustomComputeFrequency):
     """Winter season (December, January, February)"""
     name = "djf"
@@ -70,18 +73,38 @@ class djf(CustomComputeFrequency):
     months = [12, 1, 2]
     year_offset = -1
     description = "Winter season (December, January, February)"
+
+    @classmethod
+    def group_key_factory(cls):
+        """Return a callable that constructs grouping keys for DJF."""
+        def group_key(years, months):
+            # For DJF, December belongs to the previous year
+            adjusted_years = years + (months == 12) * cls.year_offset
+            return adjusted_years
+        return group_key
+
 class mam(CustomComputeFrequency):
     """Spring season (March, April, May)"""
     name = "mam"
     fq_type = "season"
     months = [3, 4, 5]
     description = "Spring season (March, April, May)"
+
+    @classmethod
+    def group_key_factory(cls):
+        return year_group_key_factory
+
 class jja(CustomComputeFrequency):
     """Summer season (June, July, August)"""
     name = "jja"
     fq_type = "season"
     months = [6, 7, 8]
     description = "Summer season (June, July, August)"
+
+    @classmethod
+    def group_key_factory(cls):
+        return year_group_key_factory
+
 class son(CustomComputeFrequency):
     """Autumn season (September, October, November)"""
     name = "son"
@@ -89,75 +112,103 @@ class son(CustomComputeFrequency):
     months = [9, 10, 11]
     description = "Autumn season (September, October, November)"
 
-class jan(CustomComputeFrequency):
+    @classmethod
+    def group_key_factory(cls):
+        return year_group_key_factory
+
+
+def individual_month_group_key_factory(years, months, offset):
+    """Group key factory for individual months."""
+    return years * 12 + (offset)
+
+class IndividualMonthFrequency(CustomComputeFrequency):
+    """Base class for individual month frequencies."""
+    fq_type = "month"
+
+    @classmethod
+    def group_key_factory(cls):
+        return lambda years, months: individual_month_group_key_factory(years, months, cls.months[0] - 1)
+
+@register_compute_frequency
+class jan(IndividualMonthFrequency):
     """January month"""
     name = "jan"
-    fq_type = "month"
     months = [1]
     description = "January month"
-class feb(CustomComputeFrequency):
+
+@register_compute_frequency
+class feb(IndividualMonthFrequency):
     """February month"""
     name = "feb"
-    fq_type = "month"
     months = [2]
     description = "February month"
-class mar(CustomComputeFrequency):
+
+@register_compute_frequency
+class mar(IndividualMonthFrequency):
     """March month"""
     name = "mar"
-    fq_type = "month"
     months = [3]
     description = "March month"
-class apr(CustomComputeFrequency):
+
+@register_compute_frequency
+class apr(IndividualMonthFrequency):
     """April month"""
     name = "apr"
-    fq_type = "month"
     months = [4]
     description = "April month"
-class may(CustomComputeFrequency):
+
+@register_compute_frequency
+class may(IndividualMonthFrequency):
     """May month"""
     name = "may"
-    fq_type = "month"
     months = [5]
     description = "May month"
-class jun(CustomComputeFrequency):
+
+@register_compute_frequency
+class jun(IndividualMonthFrequency):
     """June month"""
     name = "jun"
-    fq_type = "month"
     months = [6]
     description = "June month"
-class jul(CustomComputeFrequency):
+
+@register_compute_frequency
+class jul(IndividualMonthFrequency):
     """July month"""
     name = "jul"
-    fq_type = "month"
     months = [7]
     description = "July month"
-class aug(CustomComputeFrequency):
+
+@register_compute_frequency
+class aug(IndividualMonthFrequency):
     """August month"""
     name = "aug"
-    fq_type = "month"
     months = [8]
     description = "August month"
-class sep(CustomComputeFrequency):
+
+@register_compute_frequency
+class sep(IndividualMonthFrequency):
     """September month"""
     name = "sep"
-    fq_type = "month"
     months = [9]
     description = "September month"
-class oct(CustomComputeFrequency):
+
+@register_compute_frequency
+class oct(IndividualMonthFrequency):
     """October month"""
     name = "oct"
-    fq_type = "month"
     months = [10]
     description = "October month"
-class nov(CustomComputeFrequency):
+
+@register_compute_frequency
+class nov(IndividualMonthFrequency):
     """November month"""
     name = "nov"
-    fq_type = "month"
     months = [11]
     description = "November month"
-class dec(CustomComputeFrequency):
+
+@register_compute_frequency
+class dec(IndividualMonthFrequency):
     """December month"""
     name = "dec"
-    fq_type = "month"
     months = [12]
     description = "December month"

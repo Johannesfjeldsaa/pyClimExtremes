@@ -373,3 +373,15 @@ def resolve_frequencies(
             frequency_list.append(fq)
     logger.debug(f"Resolved frequencies to compute: {frequency_list}")
     return frequency_list
+
+def frequency_supported_by_index(fq: str, index_frequencies: list[str]) -> bool:
+    """Check whether an index supports a requested frequency.
+
+    An index that declares the "mon" umbrella frequency implicitly supports
+    every individual month (e.g. "feb"), even if not listed explicitly.
+    """
+    if fq in index_frequencies:
+        return True
+    if fq in MONTH_FREQUENCIES and "mon" in index_frequencies:
+        return True
+    return False

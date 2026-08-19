@@ -8,6 +8,7 @@ from pyClimExtremes.indices.base_index import QuantileIndex, QuantileThresholdIn
 from pyClimExtremes.indices.registry import (
     resolve_indices,
     resolve_frequencies,
+    frequency_supported_by_index,
     input_var_str_normalize,
     INPUT_VAR_ALIASES,
 )
@@ -472,7 +473,7 @@ def compute_indices(
             accepted_params = backend_params | set(index_compute_sig.parameters.keys())
 
             # Validate frequency is supported by this index
-            if fq not in index_class.frequencies:
+            if not frequency_supported_by_index(fq, index_class.frequencies):
                 warn_msg = (
                     f"Frequency '{fq}' not supported by index '{index_class.index_id}'. "
                     f"Supported frequencies: {index_class.frequencies}. Skipping."
