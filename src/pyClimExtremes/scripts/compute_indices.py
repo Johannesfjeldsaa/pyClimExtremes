@@ -9,8 +9,7 @@ from pyClimExtremes.indices.registry import (
     resolve_indices,
     resolve_frequencies,
     frequency_supported_by_index,
-    input_var_str_normalize,
-    INPUT_VAR_ALIASES,
+    supported_frequencies_for_index,
 )
 from pyClimExtremes.indices.units_utils import (
     validate_input_units,
@@ -476,7 +475,9 @@ def compute_indices(
             if not frequency_supported_by_index(fq, index_class.frequencies):
                 warn_msg = (
                     f"Frequency '{fq}' not supported by index '{index_class.index_id}'. "
-                    f"Supported frequencies: {index_class.frequencies}. Skipping."
+                    f"Supported frequencies: "
+                    f"{supported_frequencies_for_index(index_class.frequencies)}. "
+                    "Skipping."
                 )
                 logger.warning(warn_msg)
                 skipped_unsupported.append((index_class.index_id, fq))

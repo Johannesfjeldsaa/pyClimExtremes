@@ -148,7 +148,7 @@ class TXxIndex(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmax"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "txx"
 
 
@@ -169,7 +169,7 @@ class TXnIndex(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmax"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "txn"
 
 
@@ -190,7 +190,7 @@ class TNxIndex(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmin"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "tnx"
 
 
@@ -211,18 +211,18 @@ class TNnIndex(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmin"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "tnn"
 
 
 @register_index
 class DTRIndex(BaseIndex):
-    """Daily temperature range"""
+    """Mean of daily temperature range"""
 
     index_type = "temperature"
     index_id = "dtrETCCDI"
     index_aliases = ["dtr", "DTR", "dtrETCCDI"]
-    index_long_name = "Daily temperature range"
+    index_long_name = "Mean of daily temperature range"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         'deg_C': 'deg_C',

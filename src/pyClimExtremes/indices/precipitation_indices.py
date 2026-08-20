@@ -107,7 +107,7 @@ class RnnmmINDEX(ThresholdIndex):
 @register_index
 class r1mmINDEX(BaseIndex):
     """
-    Annual total wet-day precipitation (r1mmETCCDI).
+    Annual count of days with wet-day precipitation (r1mmETCCDI).
     """
 
     index_type = "precipitation"
@@ -131,13 +131,13 @@ class r1mmINDEX(BaseIndex):
 @register_index
 class r10mmINDEX(BaseIndex):
     """
-    Annual total heavy precipitation (r10mmETCCDI).
+    Annual count of days with heavy precipitation (r10mmETCCDI).
     """
 
     index_type = "precipitation"
     index_id = "r10mmETCCDI"
     index_aliases = ["r10mm", "R10mm", "r10mmETCCDI"]
-    index_long_name = "Annual total heavy precipitation"
+    index_long_name = "Annual count of days with heavy precipitation"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
@@ -155,13 +155,13 @@ class r10mmINDEX(BaseIndex):
 @register_index
 class r20mmINDEX(BaseIndex):
     """
-    Annual total very heavy precipitation (r20mmETCCDI).
+    Annual count of days with very heavy precipitation (r20mmETCCDI).
     """
 
     index_type = "precipitation"
     index_id = "r20mmETCCDI"
     index_aliases = ["r20mm", "R20mm", "r20mmETCCDI"]
-    index_long_name = "Annual total very heavy precipitation"
+    index_long_name = "Annual count of days with very heavy precipitation"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
@@ -192,20 +192,20 @@ class RXndayINDEX(ThresholdIndex):
     }
     default_threshold = None  # Must be provided by user
     required_vars = ["pr"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "rxnday"
 
 
 @register_index
 class Rx1dayINDEX(BaseIndex):
     """
-    Monthly maximum 1-day precipitation (rx1dayETCCDI).
+    Maximum 1-day precipitation (rx1dayETCCDI).
     """
 
     index_type = "precipitation"
     index_id = "rx1dayETCCDI"
     index_aliases = ["rx1day", "Rx1day", "rx1dayETCCDI"]
-    index_long_name = "Monthly maximum 1-day precipitation"
+    index_long_name = "Maximum 1-day precipitation"
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
@@ -213,20 +213,20 @@ class Rx1dayINDEX(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["pr"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "rx1day"
 
 
 @register_index
 class Rx5dayINDEX(BaseIndex):
     """
-    Monthly maximum 5-day precipitation (rx5dayETCCDI).
+    Maximum 5-day precipitation (rx5dayETCCDI).
     """
 
     index_type = "precipitation"
     index_id = "rx5dayETCCDI"
     index_aliases = ["rx5day", "Rx5day", "rx5dayETCCDI"]
-    index_long_name = "Monthly maximum 5-day precipitation"
+    index_long_name = "Maximum 5-day precipitation"
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
@@ -234,7 +234,7 @@ class Rx5dayINDEX(BaseIndex):
     }
     fixed_threshold = None  # Not used
     required_vars = ["pr"]
-    frequencies = ["mon", "yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "rx5day"
 
 

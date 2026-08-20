@@ -392,4 +392,22 @@ def frequency_supported_by_index(fq: str, index_frequencies: list[str]) -> bool:
         return True
     if fq in MONTH_FREQUENCIES and "mon" in index_frequencies:
         return True
+    if fq in SEASON_FREQUENCIES and "season" in index_frequencies:
+        return True
     return False
+
+def supported_frequencies_for_index(index_frequencies: list[str]) -> list[str]:
+    """Returns a list of frequencies that the index supports, including any
+    umbrella frequencies that imply support for additional frequencies. E.g.,
+    if an index supports "mon", it implicitly supports all individual months.
+    """
+    supported = list(index_frequencies)
+    if "mon" in index_frequencies:
+        supported.extend(
+            fq for fq in MONTH_FREQUENCIES if fq not in supported
+        )
+    if "season" in index_frequencies:
+        supported.extend(
+            fq for fq in SEASON_COMPONENTS if fq not in supported
+        )
+    return supported
