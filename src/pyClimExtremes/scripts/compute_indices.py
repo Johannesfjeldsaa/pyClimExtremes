@@ -3,7 +3,7 @@ import timeit
 import inspect
 from pathlib import Path
 import numpy as np
-from netCDF4 import Dataset
+from netCDF4 import Dataset, num2date
 from pyClimExtremes.indices.base_index import QuantileIndex, QuantileThresholdIndex
 from pyClimExtremes.indices.registry import (
     resolve_indices,
@@ -30,6 +30,48 @@ from pyClimExtremes.logging.setup_logging import get_logger
 logger = get_logger(__name__)
 
 _UNKNOWN_META_STRINGS = {"", "unknown", "none", "null", "nan", "na"}
+_SEASON_COMPONENTS = ("djf", "mam", "jja", "son")
+
+
+def _combine_season_results(
+    season_results: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    *,
+    time_units: str,
+    calendar: str,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Align complete season-years into one time-by-season array."""
+    year_maps = {}
+    for season_name in _SEASON_COMPONENTS:
+        values, time_out, time_bnds = season_results[season_name]
+        dates = num2date(time_out, units=time_units, calendar=calendar)
+        year_maps[season_name] = {
+            date.year: (values[pos], time_bnds[pos])
+            for pos, date in enumerate(dates)
+        }
+
+    complete_years = sorted(
+        set.intersection(*(set(year_map) for year_map in year_maps.values()))
+    )
+    if not complete_years:
+        raise ValueError("No complete season-years are available.")
+
+    season_values = []
+    season_bounds = []
+    for year in complete_years:
+        values_for_year = []
+        bounds_for_year = []
+        for season_name in _SEASON_COMPONENTS:
+            value, bounds = year_maps[season_name][year]
+            values_for_year.append(value)
+            bounds_for_year.append(bounds)
+        season_values.append(np.stack(values_for_year, axis=0))
+        season_bounds.append(np.asarray(bounds_for_year))
+
+    values = np.stack(season_values, axis=0)
+    bounds = np.asarray(season_bounds)
+    time_bnds = np.column_stack((bounds[:, :, 0].min(axis=1), bounds[:, :, 1].max(axis=1)))
+    time_out = time_bnds.mean(axis=1)
+    return values, time_out, time_bnds
 
 
 def _normalize_quantile_threshold_files(
@@ -369,6 +411,10 @@ def compute_indices(
 
     # resolve frequencies
     fq_list = resolve_frequencies(compute_fq)
+    combined_season_requested = (
+        compute_fq == "season"
+        or isinstance(compute_fq, list) and "season" in compute_fq
+    )
 
     # check required input paths, prepare loading and metadata
     required_inputs = []
@@ -451,10 +497,9 @@ def compute_indices(
         init_index_timer = timeit.default_timer()
         inited_index_class = index_class(compute_backend, **backend_kwargs)
         init_index_elapse_time.append(timeit.default_timer() - init_index_timer)
+        season_results = {}
 
         for fq in fq_list:
-            start_time_index_fq = timeit.default_timer()
-
             # Inspect backend method signature once per index/frequency so we
             # only validate/pass metadata args that are actually consumed.
             backend_method = getattr(
@@ -776,6 +821,17 @@ def compute_indices(
                         logger.error(err_msg, stack_info=True)
                         raise RuntimeError(err_msg) from e
 
+                if combined_season_requested and fq in _SEASON_COMPONENTS:
+                    season_results[fq] = (
+                        np.asarray(index_values),
+                        np.asarray(time_grouper["time_out"]),
+                        np.asarray(time_grouper["time_bnds_out"]),
+                    )
+                    compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                    index_fq_compute_time += compute_elapsed_time[-1]
+                    index_timing_map[(index_class.index_id, fq)] = index_fq_compute_time
+                    continue
+
 
                 # Add threshold and index_class to metadata for filename
                 meta_for_file = meta.copy()
@@ -794,6 +850,8 @@ def compute_indices(
 
                 if not check_filepath(output_path, overwrite):
                     files_created_previously.append(output_path)
+                    compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                    index_fq_compute_time += compute_elapsed_time[-1]
                     continue
 
                 write_index_netcdf(
@@ -804,9 +862,52 @@ def compute_indices(
                 )
                 new_files.append(output_path)
                 compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                index_fq_compute_time += compute_elapsed_time[-1]
 
-            index_fq_time = timeit.default_timer() - start_time_index_fq
-            index_timing_map[(index_class.index_id, fq)] = index_fq_time
+            index_timing_map[(index_class.index_id, fq)] = index_fq_compute_time
+
+        if combined_season_requested and len(season_results) == len(_SEASON_COMPONENTS):
+            try:
+                combined_values, combined_time, combined_bnds = _combine_season_results(
+                    season_results,
+                    time_units=meta["time_units"],
+                    calendar=meta["calendar"],
+                )
+            except ValueError as exc:
+                logger.warning(
+                    "Skipping combined seasonal output for '%s': %s",
+                    index_class.index_id,
+                    exc,
+                )
+            else:
+                meta_for_file = meta.copy()
+                meta_for_file.update({
+                    "time_out": combined_time,
+                    "time_bnds": combined_bnds,
+                    "combined_season": True,
+                    "season_labels": _SEASON_COMPONENTS,
+                })
+                if is_threshold_index:
+                    meta_for_file["threshold"] = threshold_value
+                    meta_for_file["index_class"] = index_class
+
+                output_filename = build_filename(
+                    index_id=index_class.index_id,
+                    compute_fq="season",
+                    template=output_file_template,
+                    **meta_for_file,
+                )
+                output_path = output_dir.joinpath(output_filename)
+                if not check_filepath(output_path, overwrite):
+                    files_created_previously.append(output_path)
+                else:
+                    write_index_netcdf(
+                        combined_values,
+                        index=index_class,
+                        metadata=meta_for_file,
+                        output_path=output_path,
+                    )
+                    new_files.append(output_path)
 
         # Evict input arrays that are no longer needed by any remaining index.
         for _var, _last_pos in last_needed.items():

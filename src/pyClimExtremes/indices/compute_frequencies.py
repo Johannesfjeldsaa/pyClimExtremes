@@ -8,7 +8,7 @@ class CustomComputeFrequency:
     name: str  # e.g., "jja", "djf"
     fq_type: str  # e.g., "season", "month", "umbrella"
     months: list[int]  # e.g., [6, 7, 8] or [12, 1, 2]
-    year_offset: int = 0  # For seasons spanning year boundary (e.g., DJF needs -1 for Dec)
+    year_offset: int = 0  # For seasons spanning year boundary
     description: str | None = None  # Optional description of the frequency
 
     @classmethod
@@ -80,7 +80,7 @@ class djf(CustomComputeFrequency):
     def group_key_factory(cls):
         """Return a callable that constructs grouping keys for DJF."""
         def group_key(years, months):
-            # For DJF, December belongs to the previous year
+            # Label DJF by the year containing January and February.
             adjusted_years = years + (months == 12) * cls.year_offset
             return adjusted_years
         return group_key

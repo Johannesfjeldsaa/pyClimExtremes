@@ -55,6 +55,19 @@ def _masked_group_inv(frequency, years: np.ndarray, months: np.ndarray) -> tuple
 
     inv = np.full(group_key.shape, -1, dtype=int)
     uniq, valid_inv = np.unique(group_key[valid_mask], return_inverse=True)
+
+    if frequency.fq_type == "season" and uniq.size:
+        complete_groups = np.array([
+            np.all(np.isin(frequency.months, months[valid_mask][valid_inv == group]))
+            for group in range(uniq.size)
+        ])
+        valid_inv[~complete_groups[valid_inv]] = -1
+        kept_groups = np.flatnonzero(complete_groups)
+        group_renumbering = np.full(uniq.size, -1, dtype=int)
+        group_renumbering[kept_groups] = np.arange(kept_groups.size)
+        valid_inv[valid_inv >= 0] = group_renumbering[valid_inv[valid_inv >= 0]]
+        uniq = uniq[kept_groups]
+
     inv[valid_mask] = valid_inv
     return uniq, inv
 

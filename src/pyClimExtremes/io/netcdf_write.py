@@ -72,7 +72,7 @@ def build_filename(
                             threshold_str = f"{int(threshold)}"
                         else:
                             threshold_str = f"{threshold}"
-            
+
             if should_add_threshold:
                 filename_parts.append(f"{index_id}T{threshold_str}")
             else:
@@ -127,6 +127,10 @@ def write_index_netcdf(
     time_out = metadata["time_out"]
 
     time_bnds = metadata.get("time_bnds")
+    combined_season = metadata.get("combined_season", False)
+    season_labels = metadata.get(
+        "season_labels", ("djf", "mam", "jja", "son")
+    )
     lat_bnds = metadata.get("lat_bnds")
     lon_bnds = metadata.get("lon_bnds")
 
@@ -145,6 +149,8 @@ def write_index_netcdf(
     with Dataset(output_path, "w") as ds:
         # Dimensions
         ds.createDimension("time", len(time_out))
+        if combined_season:
+            ds.createDimension("season", len(season_labels))
         ds.createDimension("lat", len(lat))
         ds.createDimension("lon", len(lon))
         if any(bnds is not None for bnds in [time_bnds, lat_bnds, lon_bnds]):
@@ -164,6 +170,12 @@ def write_index_netcdf(
             tb = ds.createVariable("time_bnds", "f8", ("time", "bnds"))
             tb[:] = time_bnds
             t.bounds = "time_bnds"
+
+        if combined_season:
+            season_var = ds.createVariable(
+                "season", str, ("season",)
+            )
+            season_var[:] = np.asarray(season_labels, dtype=str)
 
         latv = ds.createVariable("lat", "f4", ("lat",))
         latv[:] = lat
@@ -190,10 +202,14 @@ def write_index_netcdf(
         # ------------------------------------------------------------------
         # Main variable
         # ------------------------------------------------------------------
+        dimensions = (
+            ("time", "season", "lat", "lon")
+            if combined_season else ("time", "lat", "lon")
+        )
         var = ds.createVariable(
             varname=index_id,
             datatype="f4",
-            dimensions=("time", "lat", "lon"),
+            dimensions=dimensions,
             zlib=True
         )
         var[:] = values
