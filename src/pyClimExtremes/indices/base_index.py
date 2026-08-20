@@ -1,7 +1,8 @@
 """Base class for ETCCDI indices and delegation to compute backends."""
 
-from typing import Any
 import inspect
+from typing import Any
+
 import numpy as np
 from netCDF4 import num2date
 
@@ -14,8 +15,7 @@ logger = get_logger(__name__)
 
 
 def validate_data_array(
-    data_array: np.ndarray | dict[str, np.ndarray],
-    required_vars: list[str]
+    data_array: np.ndarray | dict[str, np.ndarray], required_vars: list[str]
 ) -> np.ndarray | dict[str, np.ndarray]:
     """Helper function to validate and extract the relevant data array
     from the input.
@@ -52,7 +52,7 @@ def validate_data_array(
         logger.error(err_msg, stack_info=True)
         raise TypeError(err_msg)
 
-    if len(required_vars) == 1: # single required variable return single array
+    if len(required_vars) == 1:  # single required variable return single array
         valid_keys = INPUT_VAR_ALIASES[required_vars[0]]
         if isinstance(data_array, np.ndarray):
             return data_array
@@ -67,7 +67,7 @@ def validate_data_array(
             )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
-    else: # multiple required variables, return dict of arrays
+    else:  # multiple required variables, return dict of arrays
         return_data = {}
         if isinstance(data_array, dict):
             for required_var in required_vars:
@@ -92,6 +92,7 @@ def validate_data_array(
             logger.error(err_msg, stack_info=True)
             raise TypeError(err_msg)
 
+
 class BaseIndex:
     """Abstract base for ETCCDI indices.
 
@@ -100,16 +101,16 @@ class BaseIndex:
     """
 
     # --- Metadata (to be overridden) ---
-    index_type:             str = ""  # e.g., 'temperature' or 'precipitation'
-    index_id:               str = ""  # e.g. 'txxETCCDI'
-    index_aliases:          list[str] = []  # e.g. ['txx', 'TXx', 'txxETCCDI']
-    index_long_name:        str = ""  # e.g.'Annual maximum ...'
-    index_units:            str = ""  # e.g. 'deg_C'
+    index_type: str = ""  # e.g., 'temperature' or 'precipitation'
+    index_id: str = ""  # e.g. 'txxETCCDI'
+    index_aliases: list[str] = []  # e.g. ['txx', 'TXx', 'txxETCCDI']
+    index_long_name: str = ""  # e.g.'Annual maximum ...'
+    index_units: str = ""  # e.g. 'deg_C'
     unit_after_aggregation: dict[str, str] = {}  # e.g. {before: after}
-    required_vars:          list[str] = []  # e.g. ['tasmax']
-    frequencies:            list[str] = []  # e.g. ['yr', 'mon']
-    backend_callable_name:  str = "" # e.g. txx
-    fixed_threshold:        dict[str, float] | None = None
+    required_vars: list[str] = []  # e.g. ['tasmax']
+    frequencies: list[str] = []  # e.g. ['yr', 'mon']
+    backend_callable_name: str = ""  # e.g. txx
+    fixed_threshold: dict[str, float] | None = None
 
     # --- Public API ---
     def __init__(self, compute_backend: str, **kwargs: dict[str, Any]):
@@ -201,17 +202,19 @@ class BaseIndex:
 
         logger.debug(
             "Unwrapped method signature parameters: %s",
-            list(sig.parameters.keys())
+            list(sig.parameters.keys()),
         )
 
         filtered_kwargs = {
-            key: value for key, value in kwargs.items()
+            key: value
+            for key, value in kwargs.items()
             if key in sig.parameters
         }
 
         logger.debug(
             "Calling %s with kwargs: %s",
-            self.backend_callable_name, list(filtered_kwargs.keys())
+            self.backend_callable_name,
+            list(filtered_kwargs.keys()),
         )
 
         return filtered_kwargs
@@ -252,14 +255,14 @@ class BaseIndex:
 
     def compute(
         self,
-        compute_fq:         str,
-        data_array:         np.ndarray | dict[str, np.ndarray],
-        group_index:        np.ndarray,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
-        fixed_threshold:    dict[str, float] | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
+        fixed_threshold: dict[str, float] | None = None,
     ):
         """Compute the index using backend method specified by
         backend_callable_name. Common function to all indices that handles
@@ -271,8 +274,8 @@ class BaseIndex:
             The computation frequency (e.g., 'mon', 'yr').
         data_array : np.ndarray | dict[str, np.ndarray]
             Input data array(s). For single-variable indices, a single ndarray
-            can be passed. For multi-variable indices, a dict with variable names
-            as keys is required.
+            can be passed. For multi-variable indices, a dict with variable
+            names as keys is required.
         group_index : np.ndarray
             Time grouping indices for aggregation.
         time_array : np.ndarray | None, optional
@@ -304,6 +307,7 @@ class BaseIndex:
             extra_kwargs={"fixed_threshold": fixed_threshold},
         )
 
+
 class SpellDurationIndex(BaseIndex):
     """Index subclass for spell duration indices.
 
@@ -322,17 +326,16 @@ class SpellDurationIndex(BaseIndex):
 
     spells_can_span_groups: bool = True
 
-
     def compute(
         self,
-        compute_fq:         str,
-        data_array:         np.ndarray | dict[str, np.ndarray],
-        group_index:        np.ndarray,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
-        fixed_threshold:    dict[str, float] | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
+        fixed_threshold: dict[str, float] | None = None,
         spells_can_span_groups: bool | None = None,
     ):
         """Compute a threshold-based index with optional custom threshold.
@@ -390,22 +393,22 @@ class ThresholdIndex(BaseIndex):
     class SUINDEX(ThresholdIndex):
         index_id = "suETCCDI"
         default_threshold = 25.0  # degrees Celsius
-        backend_callable_name = "su"  # backend method must accept threshold param
+        backend_callable_name = "su"
     """
 
-    default_threshold:  dict[str, float] | None = None  # e.g., 25.0 deg C
+    default_threshold: dict[str, float] | None = None  # e.g., 25.0 deg C
 
     def compute(
         self,
-        compute_fq:         str,
-        data_array:         np.ndarray | dict[str, np.ndarray],
-        group_index:        np.ndarray,
-        threshold:          float,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
-        threshold_array:    np.ndarray | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        threshold: float,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
+        threshold_array: np.ndarray | None = None,
     ):
         """Compute a threshold-based index with optional custom threshold.
 
@@ -445,6 +448,7 @@ class ThresholdIndex(BaseIndex):
             },
         )
 
+
 class QuantileIndex(BaseIndex):
     """Index subclass for quantile-based indices.
 
@@ -467,8 +471,8 @@ class QuantileIndex(BaseIndex):
     * baseline period for quantile calculation
     """
 
-    quantile: float = 0.0                   # e.g., 0.1 for 10th percentile
-    baseline_period: tuple = (1981, 2010)   # (start_year, end_year)
+    quantile: float = 0.0  # e.g., 0.1 for 10th percentile
+    baseline_period: tuple = (1981, 2010)  # (start_year, end_year)
     wet_day_threshold: dict[str, float] | float | None = None
 
     def __init__(self, compute_backend: str, **kwargs: dict[str, Any]):
@@ -483,7 +487,11 @@ class QuantileIndex(BaseIndex):
         return the value matching that unit. Otherwise return the stored value.
         """
         threshold = cls.wet_day_threshold
-        if threshold is None or input_unit is None or not isinstance(threshold, dict):
+        if (
+            threshold is None
+            or input_unit is None
+            or not isinstance(threshold, dict)
+        ):
             return threshold
 
         input_unit_norm = unit_str_normalize(input_unit)
@@ -498,29 +506,30 @@ class QuantileIndex(BaseIndex):
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
 
-
     def compute(
         self,
-        compute_fq:         str,
-        data_array:         np.ndarray | dict[str, np.ndarray],
-        group_index:        np.ndarray,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
-        base_period_mask:   np.ndarray | None = None,
-        window_size:        int = 5,
-        bootstrap_samples:  bool = False,
-        random_seed:        int | None = None,
-        wet_day_threshold:  float | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
+        base_period_mask: np.ndarray | None = None,
+        window_size: int = 5,
+        bootstrap_samples: bool = False,
+        random_seed: int | None = None,
+        wet_day_threshold: float | None = None,
     ):
-        """Compute quantile-based index with optional bootstrap for base period.
+        """Compute quantile-based index with optional bootstrap for period.
 
         For temperature indices, computes yearly exceedance frequencies using:
-        - Fixed daily thresholds (5-day window percentiles) for years outside base period
-        - Bootstrap-averaged exceedance frequencies for years inside base period
+        - Fixed daily thresholds (5-day window percentiles) for years outside
+        base period
+        - Bootstrap-averaged exceedance frequencies for years inside base
+        period
 
-        For precipitation indices, computes a single quantile value per grid point.
+        For precipitation indices, single quantile value per grid point.
 
         Parameters
         ----------
@@ -529,7 +538,8 @@ class QuantileIndex(BaseIndex):
         data_array : np.ndarray | dict[str, np.ndarray]
             Input data array(s).
         group_index : np.ndarray
-            Time grouping indices for aggregation (maps daily times to years/months).
+            Time grouping indices for aggregation
+            (maps daily times to years/months).
         time_array : np.ndarray | None, optional
             Time array, passed to backend if needed.
         base_period_mask : np.ndarray | None, optional
@@ -538,15 +548,16 @@ class QuantileIndex(BaseIndex):
         window_size : int, optional
             Size of rolling window for daily threshold estimation, by default 5
         bootstrap_samples : bool, optional
-            Whether to perform bootstrap resampling for years in base period, by default False
+            Whether to perform bootstrap resampling for years in base period,
+            by default False
         random_seed : int | None, optional
             Seed for bootstrap random number generator
 
         Returns
         -------
         np.ndarray
-            Computed index values (yearly exceedance frequencies for temperature,
-            scalar quantile for precipitation).
+            Computed index values (yearly exceedance frequencies for
+            temperature, scalar quantile for precipitation).
         """
         validated_data = validate_data_array(data_array, self.required_vars)
         extra_kwargs: dict[str, Any] = {
@@ -558,7 +569,9 @@ class QuantileIndex(BaseIndex):
 
         if self.index_type == "temperature_quantile":
             if base_period_mask is None:
-                err_msg = "base_period_mask is required for temperature quantiles"
+                err_msg = (
+                    "base_period_mask is required for temperature quantiles"
+                )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
             extra_kwargs["base_period_mask"] = base_period_mask
@@ -579,8 +592,8 @@ class QuantileIndex(BaseIndex):
 
             if wet_day_threshold is None:
                 err_msg = (
-                    f"wet_day_threshold is required for precipitation quantile "
-                    f"index '{self.index_id}'"
+                    f"wet_day_threshold is required for precipitation quantile"
+                    f" index '{self.index_id}'"
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
@@ -599,11 +612,12 @@ class QuantileIndex(BaseIndex):
             extra_kwargs=extra_kwargs,
         )
 
-        # For temperature quantiles, backend may return dict with 'result' and 'thresholds'
+        # For temperature quantiles, backend may return dict with
+        # 'result' and 'thresholds'
         if isinstance(result, dict):
-            if 'thresholds' in result:
-                self.thresholds_by_doy = result['thresholds']
-                result = result['result']
+            if "thresholds" in result:
+                self.thresholds_by_doy = result["thresholds"]
+                result = result["result"]
         elif isinstance(result, np.ndarray):
             self.thresholds_by_doy = result
 
@@ -628,16 +642,16 @@ class QuantileThresholdIndex(BaseIndex):
 
     def compute(
         self,
-        compute_fq:         str,
-        data_array:         np.ndarray | dict[str, np.ndarray],
-        group_index:        np.ndarray,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
         quantile_thresholds: np.ndarray | None = None,
-        quantile_index:     'QuantileIndex | None' = None,
-        fixed_threshold:    dict[str, float] | float | None = None,
+        quantile_index: "QuantileIndex | None" = None,
+        fixed_threshold: dict[str, float] | float | None = None,
     ):
         """Compute a threshold-based index using quantile thresholds.
 
@@ -652,9 +666,11 @@ class QuantileThresholdIndex(BaseIndex):
         time_array : np.ndarray | None, optional
             Time array, passed to backend if needed.
         quantile_thresholds : np.ndarray | None, optional
-            Pre-computed threshold array (shape: 365/366 × lat × lon for daily, or scalar).
+            Pre-computed threshold array
+            (shape: 365/366 × lat × lon for daily, or scalar).
         quantile_index : QuantileIndex | None, optional
-            QuantileIndex instance to use; will use its cached thresholds_by_doy.
+            QuantileIndex instance to use; will use its cached
+            thresholds_by_doy.
 
         Returns
         -------
@@ -666,8 +682,8 @@ class QuantileThresholdIndex(BaseIndex):
             thresholds_array = quantile_index.thresholds_by_doy
             if thresholds_array is None:
                 err_msg = (
-                    f"quantile_index '{quantile_index.index_id}' has not been computed "
-                    "yet; thresholds_by_doy is None."
+                    f"quantile_index '{quantile_index.index_id}' has not been "
+                    "computed yet; thresholds_by_doy is None."
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
@@ -685,14 +701,15 @@ class QuantileThresholdIndex(BaseIndex):
         if self.threshold_is_doy_dependent and time_array is not None:
             if time_units is None or calendar is None:
                 err_msg = (
-                    f"Index '{self.index_id}' has threshold_is_doy_dependent=True "
-                    "but time_units or calendar is None — cannot expand thresholds."
+                    f"Index '{self.index_id}' has"
+                    "threshold_is_doy_dependent=True but time_units or "
+                    "calendar is None — cannot expand thresholds."
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
             dates = num2date(time_array, units=time_units, calendar=calendar)
             days_per_year = thresholds_array.shape[0]
-            # timetuple().tm_yday is 1-indexed; clamp Feb-29 for 365-day climatologies
+            # timetuple().tm_yday is 1-indexed; clamp Feb-29 for 365-day clim.
             doy = np.array(
                 [min(d.timetuple().tm_yday, days_per_year) for d in dates],
                 dtype=np.intp,
@@ -728,16 +745,16 @@ class SpellDurationQuantileThresholdIndex(QuantileThresholdIndex):
 
     def compute(
         self,
-        compute_fq:             str,
-        data_array:             np.ndarray | dict[str, np.ndarray],
-        group_index:            np.ndarray,
-        time_array:             np.ndarray | None = None,
-        time_units:             str | None = None,
-        calendar:               str | None = None,
-        lat:                    np.ndarray | None = None,
-        quantile_thresholds:    np.ndarray | None = None,
-        quantile_index:         'QuantileIndex | None' = None,
-        fixed_threshold:        dict[str, float] | float | None = None,
+        compute_fq: str,
+        data_array: np.ndarray | dict[str, np.ndarray],
+        group_index: np.ndarray,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
+        quantile_thresholds: np.ndarray | None = None,
+        quantile_index: "QuantileIndex | None" = None,
+        fixed_threshold: dict[str, float] | float | None = None,
         spells_can_span_groups: bool | None = None,
     ):
         if spells_can_span_groups is None:
@@ -747,23 +764,26 @@ class SpellDurationQuantileThresholdIndex(QuantileThresholdIndex):
             thresholds_array = quantile_index.thresholds_by_doy
             if thresholds_array is None:
                 err_msg = (
-                    f"quantile_index '{quantile_index.index_id}' has not been computed "
-                    "yet; thresholds_by_doy is None."
+                    f"quantile_index '{quantile_index.index_id}' has not been "
+                    "computed yet; thresholds_by_doy is None."
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
         elif quantile_thresholds is not None:
             thresholds_array = quantile_thresholds
         else:
-            err_msg = "Either quantile_thresholds or quantile_index must be provided"
+            err_msg = (
+                "Either quantile_thresholds or quantile_index must be provided"
+            )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
 
         if self.threshold_is_doy_dependent and time_array is not None:
             if time_units is None or calendar is None:
                 err_msg = (
-                    f"Index '{self.index_id}' has threshold_is_doy_dependent=True "
-                    "but time_units or calendar is None — cannot expand thresholds."
+                    f"Index '{self.index_id}' has "
+                    "threshold_is_doy_dependent=True but time_units or "
+                    "calendar is None — cannot expand thresholds."
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)

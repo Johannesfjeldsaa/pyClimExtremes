@@ -1,8 +1,9 @@
 # io/netcdf_writer.py
 from pathlib import Path
 from typing import Any
-from netCDF4 import Dataset
+
 import numpy as np
+from netCDF4 import Dataset
 
 from pyClimExtremes.indices.base_index import BaseIndex
 from pyClimExtremes.logging.setup_logging import get_logger
@@ -11,10 +12,10 @@ logger = get_logger(__name__)
 
 
 def build_filename(
-    index_id:   str,
+    index_id: str,
     compute_fq: str,
-    template:   str | list[str],
-    **meta:     dict[str, str]
+    template: str | list[str],
+    **meta: dict[str, str],
 ) -> str:
     """Builds a filename based on the provided template and metadata
     collected from the input datasets.
@@ -46,8 +47,11 @@ def build_filename(
                 date_keys = ["YYYYMM_start", "YYYYMM_end"]
 
             template_keys = [
-                "index", "compute_fq", "source_id", "experiment_id",
-                "variant_label"
+                "index",
+                "compute_fq",
+                "source_id",
+                "experiment_id",
+                "variant_label",
             ] + date_keys
         else:
             raise ValueError(f"Unknown filename template: {template}")
@@ -57,18 +61,22 @@ def build_filename(
     filename_parts = []
     for key in template_keys:
         if key == "index":
-            # Only add threshold suffix if threshold provided AND differs from default
+            # Only add threshold suffix if threshold provided AND
+            # differs from default
             should_add_threshold = False
             threshold_str = ""
-            if 'threshold' in meta and 'index_class' in meta:
-                threshold = meta['threshold']
-                index_class = meta['index_class']
+            if "threshold" in meta and "index_class" in meta:
+                threshold = meta["threshold"]
+                index_class = meta["index_class"]
                 # Check if threshold differs from default_threshold
-                if hasattr(index_class, 'default_threshold'):
+                if hasattr(index_class, "default_threshold"):
                     if threshold != index_class.default_threshold:
                         should_add_threshold = True
-                        # Format threshold: remove decimal if it's a whole number
-                        if isinstance(threshold, float) and threshold.is_integer():
+                        # Format threshold: remove decimal if it's an integer
+                        if (
+                            isinstance(threshold, float)
+                            and threshold.is_integer()
+                        ):
                             threshold_str = f"{int(threshold)}"
                         else:
                             threshold_str = f"{threshold}"
@@ -86,17 +94,18 @@ def build_filename(
 
                 logger.warning(
                     f"Metadata key '{key}' is missing or unknown.",
-                    stack_info=True
+                    stack_info=True,
                 )
             filename_parts.append(str(value))
     filename = "_".join(filename_parts) + ".nc"
     return filename
 
+
 def write_index_netcdf(
-    values:         np.ndarray,
-    index:          type[BaseIndex],
-    metadata:       dict[str, Any],
-    output_path:    Path,
+    values: np.ndarray,
+    index: type[BaseIndex],
+    metadata: dict[str, Any],
+    output_path: Path,
 ):
     """
     Write ETCCDI index results to a CF-compliant NetCDF file.
@@ -106,7 +115,8 @@ def write_index_netcdf(
     values :
         ndarray of shape (time, lat, lon) or (n_years, lat, lon)
     index :
-        Subclass of BaseIndex, provides index_id, index_long_name, index_units, etc.
+        Subclass of BaseIndex, provides index_id, index_long_name,
+        index_units, etc.
     metadata :
         Dict containing:
             - lat
@@ -128,9 +138,7 @@ def write_index_netcdf(
 
     time_bnds = metadata.get("time_bnds")
     combined_season = metadata.get("combined_season", False)
-    season_labels = metadata.get(
-        "season_labels", ("djf", "mam", "jja", "son")
-    )
+    season_labels = metadata.get("season_labels", ("djf", "mam", "jja", "son"))
     lat_bnds = metadata.get("lat_bnds")
     lon_bnds = metadata.get("lon_bnds")
 
@@ -172,9 +180,7 @@ def write_index_netcdf(
             t.bounds = "time_bnds"
 
         if combined_season:
-            season_var = ds.createVariable(
-                "season", str, ("season",)
-            )
+            season_var = ds.createVariable("season", str, ("season",))
             season_var[:] = np.asarray(season_labels, dtype=str)
 
         latv = ds.createVariable("lat", "f4", ("lat",))
@@ -204,13 +210,11 @@ def write_index_netcdf(
         # ------------------------------------------------------------------
         dimensions = (
             ("time", "season", "lat", "lon")
-            if combined_season else ("time", "lat", "lon")
+            if combined_season
+            else ("time", "lat", "lon")
         )
         var = ds.createVariable(
-            varname=index_id,
-            datatype="f4",
-            dimensions=dimensions,
-            zlib=True
+            varname=index_id, datatype="f4", dimensions=dimensions, zlib=True
         )
         var[:] = values
         var.long_name = long_name

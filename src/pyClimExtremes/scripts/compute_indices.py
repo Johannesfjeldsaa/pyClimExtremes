@@ -1,31 +1,34 @@
+import inspect
 import os
 import timeit
-import inspect
 from pathlib import Path
+
 import numpy as np
 from netCDF4 import Dataset, num2date
-from pyClimExtremes.indices.base_index import QuantileIndex, QuantileThresholdIndex
+
+from pyClimExtremes.indices.base_index import (
+    QuantileIndex,
+    QuantileThresholdIndex,
+)
 from pyClimExtremes.indices.registry import (
-    resolve_indices,
-    resolve_frequencies,
     frequency_supported_by_index,
+    resolve_frequencies,
+    resolve_indices,
     supported_frequencies_for_index,
 )
 from pyClimExtremes.indices.units_utils import (
-    validate_input_units,
-    unit_str_normalize,
     convert_units,
+    unit_str_normalize,
+    validate_input_units,
 )
-from pyClimExtremes.scripts.compute_thresholds import compute_threshold_array
 from pyClimExtremes.io.data_wrapping import (
     prepare_inputs_and_meta,
     prepare_time_groupings,
 )
-from pyClimExtremes.io.netcdf_write import (
-    build_filename, write_index_netcdf
-)
+from pyClimExtremes.io.netcdf_write import build_filename, write_index_netcdf
 from pyClimExtremes.io.save_utils import check_filepath
 from pyClimExtremes.logging.setup_logging import get_logger
+from pyClimExtremes.scripts.compute_thresholds import compute_threshold_array
 
 logger = get_logger(__name__)
 
@@ -69,7 +72,9 @@ def _combine_season_results(
 
     values = np.stack(season_values, axis=0)
     bounds = np.asarray(season_bounds)
-    time_bnds = np.column_stack((bounds[:, :, 0].min(axis=1), bounds[:, :, 1].max(axis=1)))
+    time_bnds = np.column_stack(
+        (bounds[:, :, 0].min(axis=1), bounds[:, :, 1].max(axis=1))
+    )
     time_out = time_bnds.mean(axis=1)
     return values, time_out, time_bnds
 
@@ -119,9 +124,13 @@ def _load_quantile_threshold_array(path: Path) -> np.ndarray:
         return np.asarray(ds.variables["threshold"][:])
 
 
-def _resolve_quantile_index_class(threshold_index_id: str) -> type[QuantileIndex]:
+def _resolve_quantile_index_class(
+    threshold_index_id: str,
+) -> type[QuantileIndex]:
     """Resolve and validate the QuantileIndex class backing a threshold id."""
-    resolved = resolve_indices([threshold_index_id], impact_or_quantile="quantile")
+    resolved = resolve_indices(
+        [threshold_index_id], impact_or_quantile="quantile"
+    )
     if len(resolved) != 1:
         err_msg = (
             "Expected exactly one quantile threshold source index for "
@@ -158,7 +167,9 @@ def _get_or_compute_quantile_threshold_array(
 ) -> np.ndarray:
     """Return a quantile-threshold array from cache, file, or in-memory generation."""
     threshold_file = quantile_threshold_files.get(threshold_index_id)
-    cache_key: str | Path = threshold_file if threshold_file is not None else threshold_index_id
+    cache_key: str | Path = (
+        threshold_file if threshold_file is not None else threshold_index_id
+    )
 
     if cache_key in quantile_threshold_cache:
         return quantile_threshold_cache[cache_key]
@@ -166,8 +177,12 @@ def _get_or_compute_quantile_threshold_array(
     if threshold_file is not None:
         threshold_array = _load_quantile_threshold_array(threshold_file)
     else:
-        threshold_index_class = _resolve_quantile_index_class(threshold_index_id)
-        threshold_index_obj = threshold_index_class(compute_backend, **backend_kwargs)
+        threshold_index_class = _resolve_quantile_index_class(
+            threshold_index_id
+        )
+        threshold_index_obj = threshold_index_class(
+            compute_backend, **backend_kwargs
+        )
         threshold_arrays = {
             var: wrappers[var].load_ndarray(var)
             for var in threshold_index_class.required_vars
@@ -225,9 +240,7 @@ def _is_missing_or_unknown_meta(value) -> bool:
 def _validate_meta_value(meta_key: str, value) -> None:
     """Validate metadata values before forwarding them into backend calls."""
     if _is_missing_or_unknown_meta(value):
-        err_msg = (
-            f"Metadata key '{meta_key}' is missing or unknown (value={value!r})."
-        )
+        err_msg = f"Metadata key '{meta_key}' is missing or unknown (value={value!r})."
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
 
@@ -238,23 +251,24 @@ def _validate_meta_value(meta_key: str, value) -> None:
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
 
+
 # TODO:
 # output_file_template:
 # * should be computable based on standard styles
 # (e.g., 'cmip6', 'obs4mips', etc.).
 # * should support passing metadata dict directly for custom naming.
 def compute_indices(
-    indices:                str | list[str],
-    compute_fq:             str | list[str],
-    compute_backend:        str,
-    output_dir:             Path,
-    output_file_template:   str | list[str] = "cmip6",
-    tasmax:                 Path | None = None,
-    tasmin:                 Path | None = None,
-    tas:                   Path | None = None,
-    pr:                     Path | None = None,
-    overwrite:              bool = False,
-    **kwargs
+    indices: str | list[str],
+    compute_fq: str | list[str],
+    compute_backend: str,
+    output_dir: Path,
+    output_file_template: str | list[str] = "cmip6",
+    tasmax: Path | None = None,
+    tasmin: Path | None = None,
+    tas: Path | None = None,
+    pr: Path | None = None,
+    overwrite: bool = False,
+    **kwargs,
 ) -> tuple[list[Path] | None, ...]:
     """_summary_
 
@@ -336,14 +350,14 @@ def compute_indices(
     index_list = resolve_indices(indices, impact_or_quantile="impact")
 
     # Extract threshold, spell options, and backend kwargs from kwargs
-    threshold_dict = kwargs.get('threshold', {})
-    spells_can_span_groups_dict = kwargs.get('spells_can_span_groups', {})
-    backend_kwargs = kwargs.get('backend_kwargs', {})
-    window_size = kwargs.get('window_size', 5)
-    bootstrap_samples = kwargs.get('bootstrap_samples', False)
-    random_seed = kwargs.get('random_seed', None)
+    threshold_dict = kwargs.get("threshold", {})
+    spells_can_span_groups_dict = kwargs.get("spells_can_span_groups", {})
+    backend_kwargs = kwargs.get("backend_kwargs", {})
+    window_size = kwargs.get("window_size", 5)
+    bootstrap_samples = kwargs.get("bootstrap_samples", False)
+    random_seed = kwargs.get("random_seed", None)
     quantile_threshold_files = _normalize_quantile_threshold_files(
-        kwargs.get('quantile_threshold_files', None)
+        kwargs.get("quantile_threshold_files", None)
     )
     quantile_threshold_cache: dict[str | Path, np.ndarray] = {}
 
@@ -354,19 +368,28 @@ def compute_indices(
     filtered_index_list = []
     for index_class in index_list:
         # Check if this is a ThresholdIndex with no default threshold
-        if hasattr(index_class, 'default_threshold') and index_class.default_threshold is None:
+        if (
+            hasattr(index_class, "default_threshold")
+            and index_class.default_threshold is None
+        ):
             # Check if it's explicitly provided in threshold_dict
             threshold_provided = False
             if index_class.index_id in threshold_dict:
                 threshold_provided = True
-            elif hasattr(index_class, 'index_aliases'):
+            elif hasattr(index_class, "index_aliases"):
                 for alias in index_class.index_aliases:
                     if alias in threshold_dict:
                         threshold_provided = True
                         break
 
             if not threshold_provided:
-                if indices in ['all', 'temperature', 'precipitation', 'quantile', 'non-quantile']:
+                if indices in [
+                    "all",
+                    "temperature",
+                    "precipitation",
+                    "quantile",
+                    "non-quantile",
+                ]:
                     warn_msg = (
                         f"Skipping index '{index_class.index_id}' because it "
                         "requires an explicit threshold value "
@@ -401,10 +424,12 @@ def compute_indices(
         for _var in _cls.required_vars:
             last_needed[_var] = _i
         if issubclass(_cls, QuantileThresholdIndex):
-            _tid = getattr(_cls, 'quantile_threshold_index_id', None)
+            _tid = getattr(_cls, "quantile_threshold_index_id", None)
             if _tid and _tid not in quantile_threshold_files:
                 try:
-                    for _var in _resolve_quantile_index_class(_tid).required_vars:
+                    for _var in _resolve_quantile_index_class(
+                        _tid
+                    ).required_vars:
                         last_needed[_var] = _i
                 except Exception:
                     pass  # conservative: don't abort sorting if resolve fails
@@ -413,17 +438,17 @@ def compute_indices(
     fq_list = resolve_frequencies(compute_fq)
     combined_season_requested = (
         compute_fq == "season"
-        or isinstance(compute_fq, list) and "season" in compute_fq
+        or isinstance(compute_fq, list)
+        and "season" in compute_fq
     )
 
     # check required input paths, prepare loading and metadata
     required_inputs = []
     for index_class in index_list:
         required_inputs.extend(index_class.required_vars)
-    required_inputs  = list(set(required_inputs))
+    required_inputs = list(set(required_inputs))
     logger.debug(
-        "Required input variables for requested indices: %s",
-        required_inputs
+        "Required input variables for requested indices: %s", required_inputs
     )
     input_args = {
         "tasmax": tasmax,
@@ -454,9 +479,7 @@ def compute_indices(
     }
 
     # create data wrappers and extract metadata
-    wrappers, meta = prepare_inputs_and_meta(
-        **input_files_to_use
-    )
+    wrappers, meta = prepare_inputs_and_meta(**input_files_to_use)
 
     time_groupings = prepare_time_groupings(
         fq_list=fq_list,
@@ -496,7 +519,9 @@ def compute_indices(
     for idx, index_class in enumerate(index_list):
         init_index_timer = timeit.default_timer()
         inited_index_class = index_class(compute_backend, **backend_kwargs)
-        init_index_elapse_time.append(timeit.default_timer() - init_index_timer)
+        init_index_elapse_time.append(
+            timeit.default_timer() - init_index_timer
+        )
         season_results = {}
 
         for fq in fq_list:
@@ -514,7 +539,9 @@ def compute_indices(
             # QuantileThresholdIndex.compute() for DOY expansion, even when
             # the backend method doesn't list them).
             index_compute_sig = inspect.signature(inited_index_class.compute)
-            accepted_params = backend_params | set(index_compute_sig.parameters.keys())
+            accepted_params = backend_params | set(
+                index_compute_sig.parameters.keys()
+            )
 
             # Validate frequency is supported by this index
             if not frequency_supported_by_index(fq, index_class.frequencies):
@@ -534,13 +561,17 @@ def compute_indices(
                 var: wrappers[var].load_ndarray(var)
                 for var in index_class.required_vars
             }
-            get_arrays_elapsed_time.append(timeit.default_timer() - get_arrays_timer)
+            get_arrays_elapsed_time.append(
+                timeit.default_timer() - get_arrays_timer
+            )
             get_units_timer = timeit.default_timer()
             units = {
                 var: wrappers[var].get_units(var)
                 for var in index_class.required_vars
             }
-            get_units_elapsed_time.append(timeit.default_timer() - get_units_timer)
+            get_units_elapsed_time.append(
+                timeit.default_timer() - get_units_timer
+            )
             get_time_grouper_timer = timeit.default_timer()
             time_grouper = time_groupings.get(fq)
 
@@ -552,7 +583,9 @@ def compute_indices(
                 )
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
-            get_time_grouper_elapsed_time.append(timeit.default_timer() - get_time_grouper_timer)
+            get_time_grouper_elapsed_time.append(
+                timeit.default_timer() - get_time_grouper_timer
+            )
 
             units_and_thresholds_timer = timeit.default_timer()
             # Validate units and normalize for threshold matching
@@ -579,7 +612,9 @@ def compute_indices(
             primary_unit = units[primary_var]
             primary_unit_norm = normalized_units[primary_var]
 
-            def _threshold_for_unit(threshold_map: dict[str, float]) -> float | None:
+            def _threshold_for_unit(
+                threshold_map: dict[str, float],
+            ) -> float | None:
                 for unit_key, threshold_val in threshold_map.items():
                     if unit_str_normalize(unit_key) == primary_unit_norm:
                         return threshold_val
@@ -588,7 +623,9 @@ def compute_indices(
             # Resolve fixed thresholds for BaseIndex subclasses
             fixed_threshold_value = None
             if getattr(index_class, "fixed_threshold", None) is not None:
-                fixed_threshold_value = _threshold_for_unit(index_class.fixed_threshold)
+                fixed_threshold_value = _threshold_for_unit(
+                    index_class.fixed_threshold
+                )
                 if fixed_threshold_value is None:
                     err_msg = (
                         f"Could not resolve fixed_threshold for index '{index_class.index_id}' "
@@ -605,7 +642,7 @@ def compute_indices(
             #   (in kwargs['threshold']) or else the index_class's
             #   'default_threshold' attribute is used.
 
-            is_threshold_index = hasattr(index_class, 'default_threshold')
+            is_threshold_index = hasattr(index_class, "default_threshold")
             is_quantile_threshold_index = issubclass(
                 index_class,
                 QuantileThresholdIndex,
@@ -614,7 +651,9 @@ def compute_indices(
             # Look for threshold values for this index in the threshold dict
             # Check both index_id and any aliases
             index_thresholds = threshold_dict.get(index_class.index_id, None)
-            if index_thresholds is None and hasattr(index_class, 'index_aliases'):
+            if index_thresholds is None and hasattr(
+                index_class, "index_aliases"
+            ):
                 for alias in index_class.index_aliases:
                     index_thresholds = threshold_dict.get(alias, None)
                     if index_thresholds is not None:
@@ -623,7 +662,9 @@ def compute_indices(
             user_thresholds: list[float] = []
             if index_thresholds is not None:
                 if isinstance(index_thresholds, list):
-                    user_thresholds = [thr for thr in index_thresholds if thr is not None]
+                    user_thresholds = [
+                        thr for thr in index_thresholds if thr is not None
+                    ]
                 else:
                     user_thresholds = [index_thresholds]
 
@@ -632,7 +673,9 @@ def compute_indices(
                 if user_thresholds:
                     thresholds_to_run = list(user_thresholds)
                 else:
-                    default_threshold = getattr(index_class, 'default_threshold', None)
+                    default_threshold = getattr(
+                        index_class, "default_threshold", None
+                    )
                     if default_threshold is None:
                         err_msg = (
                             f"Index '{index_class.index_id}' requires a threshold but "
@@ -641,7 +684,9 @@ def compute_indices(
                         logger.error(err_msg, stack_info=True)
                         raise ValueError(err_msg)
                     if isinstance(default_threshold, dict):
-                        resolved_default = _threshold_for_unit(default_threshold)
+                        resolved_default = _threshold_for_unit(
+                            default_threshold
+                        )
                         if resolved_default is None:
                             err_msg = (
                                 f"Could not resolve default_threshold for index '{index_class.index_id}' "
@@ -654,14 +699,18 @@ def compute_indices(
                         thresholds_to_run = [default_threshold]
             else:
                 thresholds_to_run = [None]
-            units_and_thresholds_elapsed_time.append(timeit.default_timer() - units_and_thresholds_timer)
+            units_and_thresholds_elapsed_time.append(
+                timeit.default_timer() - units_and_thresholds_timer
+            )
 
             # Spell handling - there is a difference between BaseIndex
             # and SpellDurationIndex index_classes.
             # * SpellDurationIndex: has attribute 'spells_can_span_groups'
             # that controls whether to allow spells to span group boundaries
             # (e.g., years).
-            is_spell_duration_index = hasattr(index_class, 'spells_can_span_groups')
+            is_spell_duration_index = hasattr(
+                index_class, "spells_can_span_groups"
+            )
 
             spell_span_groups_value = None
             if is_spell_duration_index:
@@ -669,19 +718,20 @@ def compute_indices(
                     index_class.index_id,
                     None,
                 )
-                if (
-                    spell_span_groups_value is None and
-                    hasattr(index_class, 'index_aliases')
+                if spell_span_groups_value is None and hasattr(
+                    index_class, "index_aliases"
                 ):
                     for alias in index_class.index_aliases:
-                        spell_span_groups_value = spells_can_span_groups_dict.get(alias, None)
+                        spell_span_groups_value = (
+                            spells_can_span_groups_dict.get(alias, None)
+                        )
                         if spell_span_groups_value is not None:
                             break
 
                 if spell_span_groups_value is None:
                     spell_span_groups_value = getattr(
                         index_class,
-                        'spells_can_span_groups',
+                        "spells_can_span_groups",
                     )
 
                 if not isinstance(spell_span_groups_value, bool):
@@ -697,8 +747,12 @@ def compute_indices(
                     "(source: %s)",
                     index_class.index_id,
                     spell_span_groups_value,
-                    "user_override" if spell_span_groups_value != getattr(index_class, 'spells_can_span_groups')
-                    else "class_default"
+                    (
+                        "user_override"
+                        if spell_span_groups_value
+                        != getattr(index_class, "spells_can_span_groups")
+                        else "class_default"
+                    ),
                 )
 
             # Compute index for each threshold value
@@ -730,28 +784,30 @@ def compute_indices(
                 compute_kwargs.update(compute_meta_kwargs)
 
                 comp_info = (
-                        f"Computing index '{index_class.index_id}' "
-                        f"at frequency '{fq}'. "
-                        f"Data units: '{primary_unit}'."
-                    )
+                    f"Computing index '{index_class.index_id}' "
+                    f"at frequency '{fq}'. "
+                    f"Data units: '{primary_unit}'."
+                )
                 if fixed_threshold_value is not None:
                     compute_kwargs["fixed_threshold"] = fixed_threshold_value
-                    comp_info += f"\n * fixed_threshold = {fixed_threshold_value}."
+                    comp_info += (
+                        f"\n * fixed_threshold = {fixed_threshold_value}."
+                    )
 
                 if is_threshold_index:
                     compute_kwargs["threshold"] = threshold_value
                     comp_info += f"\n * threshold = {threshold_value}."
 
                 if is_spell_duration_index:
-                    compute_kwargs["spells_can_span_groups"] = spell_span_groups_value
-                    comp_info += (
-                        f"\n * spells_can_span_groups = {spell_span_groups_value}."
+                    compute_kwargs["spells_can_span_groups"] = (
+                        spell_span_groups_value
                     )
+                    comp_info += f"\n * spells_can_span_groups = {spell_span_groups_value}."
 
                 if is_quantile_threshold_index:
                     threshold_index_id = getattr(
                         index_class,
-                        'quantile_threshold_index_id',
+                        "quantile_threshold_index_id",
                         None,
                     )
                     if threshold_index_id is None:
@@ -762,26 +818,30 @@ def compute_indices(
                         logger.error(err_msg, stack_info=True)
                         raise ValueError(err_msg)
 
-                    threshold_file = quantile_threshold_files.get(threshold_index_id)
-                    compute_kwargs["quantile_thresholds"] = _get_or_compute_quantile_threshold_array(
-                        threshold_index_id=threshold_index_id,
-                        quantile_threshold_files=quantile_threshold_files,
-                        quantile_threshold_cache=quantile_threshold_cache,
-                        compute_backend=compute_backend,
-                        backend_kwargs=backend_kwargs,
-                        wrappers=wrappers,
-                        meta=meta,
-                        time_groupings=time_groupings,
-                        window_size=window_size,
-                        bootstrap_samples=bootstrap_samples,
-                        random_seed=random_seed,
+                    threshold_file = quantile_threshold_files.get(
+                        threshold_index_id
+                    )
+                    compute_kwargs["quantile_thresholds"] = (
+                        _get_or_compute_quantile_threshold_array(
+                            threshold_index_id=threshold_index_id,
+                            quantile_threshold_files=quantile_threshold_files,
+                            quantile_threshold_cache=quantile_threshold_cache,
+                            compute_backend=compute_backend,
+                            backend_kwargs=backend_kwargs,
+                            wrappers=wrappers,
+                            meta=meta,
+                            time_groupings=time_groupings,
+                            window_size=window_size,
+                            bootstrap_samples=bootstrap_samples,
+                            random_seed=random_seed,
+                        )
                     )
                     if threshold_file is not None:
-                        comp_info += f"\n * quantile_threshold_file = {threshold_file}."
-                    else:
                         comp_info += (
-                            f"\n * quantile_threshold_generated = {threshold_index_id}."
+                            f"\n * quantile_threshold_file = {threshold_file}."
                         )
+                    else:
+                        comp_info += f"\n * quantile_threshold_generated = {threshold_index_id}."
 
                 try:
                     logger.info(comp_info)
@@ -805,7 +865,7 @@ def compute_indices(
                     logger.info(
                         "Converting computed index units from '%s' to '%s'.",
                         unit_after_compute,
-                        index_class.index_units
+                        index_class.index_units,
                     )
                     try:
                         index_values = convert_units(
@@ -827,11 +887,14 @@ def compute_indices(
                         np.asarray(time_grouper["time_out"]),
                         np.asarray(time_grouper["time_bnds_out"]),
                     )
-                    compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                    compute_elapsed_time.append(
+                        timeit.default_timer() - compute_timer
+                    )
                     index_fq_compute_time += compute_elapsed_time[-1]
-                    index_timing_map[(index_class.index_id, fq)] = index_fq_compute_time
+                    index_timing_map[(index_class.index_id, fq)] = (
+                        index_fq_compute_time
+                    )
                     continue
-
 
                 # Add threshold and index_class to metadata for filename
                 meta_for_file = meta.copy()
@@ -850,7 +913,9 @@ def compute_indices(
 
                 if not check_filepath(output_path, overwrite):
                     files_created_previously.append(output_path)
-                    compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                    compute_elapsed_time.append(
+                        timeit.default_timer() - compute_timer
+                    )
                     index_fq_compute_time += compute_elapsed_time[-1]
                     continue
 
@@ -861,17 +926,25 @@ def compute_indices(
                     output_path=output_path,
                 )
                 new_files.append(output_path)
-                compute_elapsed_time.append(timeit.default_timer() - compute_timer)
+                compute_elapsed_time.append(
+                    timeit.default_timer() - compute_timer
+                )
                 index_fq_compute_time += compute_elapsed_time[-1]
 
-            index_timing_map[(index_class.index_id, fq)] = index_fq_compute_time
+            index_timing_map[(index_class.index_id, fq)] = (
+                index_fq_compute_time
+            )
 
-        if combined_season_requested and len(season_results) == len(_SEASON_COMPONENTS):
+        if combined_season_requested and len(season_results) == len(
+            _SEASON_COMPONENTS
+        ):
             try:
-                combined_values, combined_time, combined_bnds = _combine_season_results(
-                    season_results,
-                    time_units=meta["time_units"],
-                    calendar=meta["calendar"],
+                combined_values, combined_time, combined_bnds = (
+                    _combine_season_results(
+                        season_results,
+                        time_units=meta["time_units"],
+                        calendar=meta["calendar"],
+                    )
                 )
             except ValueError as exc:
                 logger.warning(
@@ -881,12 +954,14 @@ def compute_indices(
                 )
             else:
                 meta_for_file = meta.copy()
-                meta_for_file.update({
-                    "time_out": combined_time,
-                    "time_bnds": combined_bnds,
-                    "combined_season": True,
-                    "season_labels": _SEASON_COMPONENTS,
-                })
+                meta_for_file.update(
+                    {
+                        "time_out": combined_time,
+                        "time_bnds": combined_bnds,
+                        "combined_season": True,
+                        "season_labels": _SEASON_COMPONENTS,
+                    }
+                )
                 if is_threshold_index:
                     meta_for_file["threshold"] = threshold_value
                     meta_for_file["index_class"] = index_class
@@ -920,12 +995,37 @@ def compute_indices(
 
     # --- Log summary ---
     # average times for the various steps
-    avg_init_index_time = sum(init_index_elapse_time) / len(init_index_elapse_time) if init_index_elapse_time else 0.0
-    avg_get_arrays_time = sum(get_arrays_elapsed_time) / len(get_arrays_elapsed_time) if get_arrays_elapsed_time else 0.0
-    avg_get_units_time = sum(get_units_elapsed_time) / len(get_units_elapsed_time) if get_units_elapsed_time else 0.0
-    avg_get_time_grouper_time = sum(get_time_grouper_elapsed_time) / len(get_time_grouper_elapsed_time) if get_time_grouper_elapsed_time else 0.0
-    avg_units_and_thresholds_time = sum(units_and_thresholds_elapsed_time) / len(units_and_thresholds_elapsed_time) if units_and_thresholds_elapsed_time else 0.0
-    avg_compute_time = sum(compute_elapsed_time) / len(compute_elapsed_time) if compute_elapsed_time else 0.0
+    avg_init_index_time = (
+        sum(init_index_elapse_time) / len(init_index_elapse_time)
+        if init_index_elapse_time
+        else 0.0
+    )
+    avg_get_arrays_time = (
+        sum(get_arrays_elapsed_time) / len(get_arrays_elapsed_time)
+        if get_arrays_elapsed_time
+        else 0.0
+    )
+    avg_get_units_time = (
+        sum(get_units_elapsed_time) / len(get_units_elapsed_time)
+        if get_units_elapsed_time
+        else 0.0
+    )
+    avg_get_time_grouper_time = (
+        sum(get_time_grouper_elapsed_time) / len(get_time_grouper_elapsed_time)
+        if get_time_grouper_elapsed_time
+        else 0.0
+    )
+    avg_units_and_thresholds_time = (
+        sum(units_and_thresholds_elapsed_time)
+        / len(units_and_thresholds_elapsed_time)
+        if units_and_thresholds_elapsed_time
+        else 0.0
+    )
+    avg_compute_time = (
+        sum(compute_elapsed_time) / len(compute_elapsed_time)
+        if compute_elapsed_time
+        else 0.0
+    )
 
     timing_summary = (
         f"Time taken for input checks and loading: {checks_time:.2f} secs.\n"
@@ -944,7 +1044,7 @@ def compute_indices(
         timing_summary += (
             f" - Index '{index_name}' at frequency '{fq}':"
             f"{duration:.2f} secs.\n"
-    )
+        )
 
     summary_msg = (
         "Index computation completed. "
@@ -952,16 +1052,19 @@ def compute_indices(
         f" with timing details:\n{timing_summary}"
     )
     summary_msg += (
-        f"New files created: {len(new_files)}." if new_files else
-        f"No new files created."
+        f"New files created: {len(new_files)}."
+        if new_files
+        else f"No new files created."
     )
     summary_msg += (
         f"Files skipped (already existed): {len(files_created_previously)}."
-        if files_created_previously else ""
+        if files_created_previously
+        else ""
     )
     summary_msg += (
         f"\nSkipped unsupported index-frequency combinations: {len(skipped_unsupported)}."
-        if skipped_unsupported else ""
+        if skipped_unsupported
+        else ""
     )
     if skipped_unsupported:
         summary_msg += "\nUnsupported combinations:\n"
@@ -970,4 +1073,3 @@ def compute_indices(
     logger.info(summary_msg)
 
     return new_files, files_created_previously
-

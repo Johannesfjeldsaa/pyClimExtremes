@@ -1,6 +1,7 @@
 import numpy as np
 
 from pyClimExtremes.logging.setup_logging import get_logger
+
 from .registry import input_var_str_normalize
 
 logger = get_logger(__name__)
@@ -23,6 +24,7 @@ def unit_str_normalize(unit: str) -> str:
     """
     return unit.strip().lower().replace("_", "").replace(" ", "")
 
+
 temp_unit_aliases = ["K", "degC", "degreesC", "C"]
 tua_normalized = [unit_str_normalize(u) for u in temp_unit_aliases]
 precip_unit_aliases = ["kg m-2 s-1", "mm day-1", "mm/day", "mm d-1"]
@@ -31,13 +33,11 @@ INPUT_VAR_ALLOWED_INPUT_UNITS = {
     "tasmax": tua_normalized,
     "tasmin": tua_normalized,
     "tas": tua_normalized,
-    "pr": pua_normalized
+    "pr": pua_normalized,
 }
 
-def validate_input_units(
-    input_var: str,
-    input_unit: str
-) -> bool:
+
+def validate_input_units(input_var: str, input_unit: str) -> bool:
     """Validate if the input unit for a variable is acceptable. Inteded usage
     is to check if the input data array's unit is valid before performing
     index computations.
@@ -73,17 +73,20 @@ def validate_input_units(
         logger.error(
             "Input unit '%s' for variable '%s' is not among the allowed "
             "units: %s",
-            input_unit, input_var, allowed_units
+            input_unit,
+            input_var,
+            allowed_units,
         )
         return False
-
 
 
 def _kgm2s1_to_mmday1(precip_kgm2s1: float | np.ndarray) -> float | np.ndarray:
     return precip_kgm2s1 * 86400.0
 
+
 def _mmday1_to_kgm2s1(precip_mmday1: float | np.ndarray) -> float | np.ndarray:
-    return precip_mmday1 * (1./86400.0)
+    return precip_mmday1 * (1.0 / 86400.0)
+
 
 def _k_to_degc(temp_k: float | np.ndarray) -> float | np.ndarray:
     """Convert temperature from Kelvin to Celsius."""
@@ -142,7 +145,8 @@ def convert_units(
         return _kgm2s1_to_mmday1(values)
     elif from_norm == "mmd-1" and to_norm == "kgm-2s-1":
         return _mmday1_to_kgm2s1(values)
-    # Accumulated precipitation conversions (no flux conversions due to lack of time unit awareness)
+    # Accumulated precipitation conversions
+    # (no flux conversions due to lack of time unit awareness)
     elif from_norm == "kgm-2" and to_norm == "mm":
         return _kgm2s1_to_mmday1(values)
     elif from_norm == "mm" and to_norm == "kgm-2":

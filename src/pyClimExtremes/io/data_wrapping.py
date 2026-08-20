@@ -1,15 +1,16 @@
 from pathlib import Path
 from typing import Any
-from netCDF4 import Dataset
-import numpy as np
 
-from pyClimExtremes.indices.registry import input_var_str_normalize
-from pyClimExtremes.logging.setup_logging import get_logger
-from pyClimExtremes.indices.units_utils import (
-    validate_input_units,
-    INPUT_VAR_ALLOWED_INPUT_UNITS,
-)
+import numpy as np
+from netCDF4 import Dataset
+
 from pyClimExtremes.compute_backend import get_compute_backend
+from pyClimExtremes.indices.registry import input_var_str_normalize
+from pyClimExtremes.indices.units_utils import (
+    INPUT_VAR_ALLOWED_INPUT_UNITS,
+    validate_input_units,
+)
+from pyClimExtremes.logging.setup_logging import get_logger
 
 logger = get_logger(__name__)
 
@@ -39,13 +40,15 @@ class DataWrapper:
             self.variables[canonical] = self._raw_variables[var]
             raw_unit = getattr(self._raw_variables[var], "units", None)
             if (
-                raw_unit is not None and
-                canonical in INPUT_VAR_ALLOWED_INPUT_UNITS
+                raw_unit is not None
+                and canonical in INPUT_VAR_ALLOWED_INPUT_UNITS
             ):
-                if not validate_input_units(input_var=canonical, input_unit=raw_unit):
+                if not validate_input_units(
+                    input_var=canonical, input_unit=raw_unit
+                ):
                     err_msg = (
-                        f"Invalid unit '{raw_unit}' for variable '{canonical}' "
-                        f"in file {self.path}"
+                        f"Invalid unit '{raw_unit}' for variable '{canonical}'"
+                        f" in file {self.path}"
                     )
                     logger.error(err_msg, stack_info=True)
                     raise ValueError(err_msg)
@@ -54,10 +57,12 @@ class DataWrapper:
         self.global_attrs = {
             attr: getattr(self._ds, attr) for attr in self._ds.ncattrs()
         }
-        self.var_attrs = {var: {
+        self.var_attrs = {
+            var: {
                 attr: getattr(self.variables[var], attr)
                 for attr in self.variables[var].ncattrs()
-            } for var in self.variables
+            }
+            for var in self.variables
         }
         logger.debug(f"Opened DataWrapper for {self.path}")
         self._array_cache: dict[str, np.ndarray] = {}
@@ -116,14 +121,20 @@ class DataWrapper:
         except Exception:
             pass
 
-def load_input_wrappers(**input_files: dict[str, Path]) -> dict[str, DataWrapper]:
+
+def load_input_wrappers(
+    **input_files: dict[str, Path],
+) -> dict[str, DataWrapper]:
     """Create `DataWrapper`s for provided variable file paths.
 
     Parameters
     ----------
     **input_files : dict[str, Path]
         Mapping of variable names to NetCDF file paths. Example:
-        {"tasmax": Path("/path/to/tasmax.nc"), "tasmin": Path("/path/to/tasmin.nc")}
+        {
+            "tasmax": Path("/path/to/tasmax.nc"),
+            "tasmin": Path("/path/to/tasmin.nc")
+        }
 
     Returns
     -------
@@ -156,8 +167,8 @@ def gather_metadata(
     Returns a dict with two sections:
     - String metadata for filename building: source_id, experiment_id,
       variant_label, YYYYMM_start, YYYYMM_end
-    - Array/dict metadata for NetCDF writing: lat, lon, time (input time array),
-      time_units, calendar, parent_global_attrs, etc.
+    - Array/dict metadata for NetCDF writing: lat, lon, time
+      (input time array), time_units, calendar, parent_global_attrs, etc.
 
     Parameters
     ----------
@@ -186,7 +197,9 @@ def gather_metadata(
                 break
         if chosen_path is None:
             if len(input_files) == 0:
-                raise ValueError("No input files provided for metadata gathering")
+                raise ValueError(
+                    "No input files provided for metadata gathering"
+                )
             first_key = next(iter(input_files))
             chosen_path = Path(input_files[first_key])
         wrapper = DataWrapper(chosen_path)
@@ -196,8 +209,16 @@ def gather_metadata(
 
     # Extract CF/CMIP-like attrs if present (for filename and global attrs)
     parent_global_attrs = {}
-    for key in ("source_id", "experiment_id", "variant_label", "institution",
-                "source", "activity_id", "table_id", "grid_label"):
+    for key in (
+        "source_id",
+        "experiment_id",
+        "variant_label",
+        "institution",
+        "source",
+        "activity_id",
+        "table_id",
+        "grid_label",
+    ):
         value = wrapper.global_attrs.get(key)
         if value is not None:
             parent_global_attrs[key] = value
@@ -207,8 +228,8 @@ def gather_metadata(
 
     meta["parent_global_attrs"] = parent_global_attrs
     meta["child_global_attrs"] = {}  # Can be populated by caller
-    meta["parent_var_attrs"] = {}    # Can be populated by caller
-    meta["child_var_attrs"] = {}     # Can be populated by caller
+    meta["parent_var_attrs"] = {}  # Can be populated by caller
+    meta["child_var_attrs"] = {}  # Can be populated by caller
 
     # Extract coordinate arrays (lat, lon, time)
     try:
@@ -253,6 +274,7 @@ def gather_metadata(
 
         if time_var is not None:
             from netCDF4 import num2date
+
             units = getattr(time_var, "units", "days since 1850-01-01")
             calendar = getattr(time_var, "calendar", "standard")
             times_num = time_var[:]
@@ -272,7 +294,9 @@ def gather_metadata(
                 start_dt = times[0]
                 end_dt = times[-1]
                 # Monthly format (YYYYMM)
-                meta["YYYYMM_start"] = f"{start_dt.year:04d}{start_dt.month:02d}"
+                meta["YYYYMM_start"] = (
+                    f"{start_dt.year:04d}{start_dt.month:02d}"
+                )
                 meta["YYYYMM_end"] = f"{end_dt.year:04d}{end_dt.month:02d}"
                 # Annual format (YYYY)
                 meta["YYYY_start"] = f"{start_dt.year:04d}"
@@ -313,12 +337,14 @@ def prepare_time_groupings(
     compute_backend: str,
     metadata: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Pre-compute time groupings and output timestamps for requested frequencies.
+    """Pre-compute time groupings and output timestamps for requested
+    frequencies.
 
-    Uses metadata from :func:`gather_metadata` to avoid reopening files. Returns
-    a mapping from frequency (e.g., ``"mon"``) to ``{"group_index": inv,
-    "time_out": time_out}`` where ``group_index`` is the inverse index from
-    ``np.unique`` and ``time_out`` are mean-of-period time coordinates.
+    Uses metadata from :func:`gather_metadata` to avoid reopening files.
+    Returns a mapping from frequency (e.g., ``"mon"``) to
+    ``{"group_index": inv, "time_out": time_out}`` where
+    ``group_index`` is the inverse index from ``np.unique`` and ``time_out``
+    are mean-of-period time coordinates.
     """
 
     backend = get_compute_backend(compute_backend)
@@ -390,7 +416,8 @@ def prepare_inputs_and_meta(
     close_meta_wrapper: bool = False,
     **input_files: dict[str, Path],
 ) -> tuple[dict[str, DataWrapper], dict[str, Any]]:
-    """Create input wrappers and metadata with shared file handles to reduce IO.
+    """Create input wrappers and metadata with shared file handles to
+    reduce IO.
 
     Accepts pre-made wrappers to avoid reopening files. Metadata extraction
     reuses one of the wrappers and closes it only if it was created here and
@@ -400,7 +427,8 @@ def prepare_inputs_and_meta(
     -------
     tuple[dict[str, DataWrapper], dict[str, Any]]
         - dictionary mapping variable names to DataWrapper instances
-        - Metadata dict containing both filename strings and NetCDF arrays/attrs
+        - Metadata dict containing both filename strings and NetCDF
+        arrays/attrs
     """
     created_wrappers = False
     if wrappers is None:
@@ -421,7 +449,7 @@ def prepare_inputs_and_meta(
 
     meta = gather_metadata(
         wrapper=chosen_wrapper,
-        close_wrapper=(created_wrappers and close_meta_wrapper)
+        close_wrapper=(created_wrappers and close_meta_wrapper),
     )
 
     return wrappers, meta

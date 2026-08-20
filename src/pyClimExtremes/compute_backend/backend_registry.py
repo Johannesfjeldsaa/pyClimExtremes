@@ -3,6 +3,7 @@ Each backend should implement the necessary ETCCDI index calculations.
 """
 
 from typing import Callable
+
 BACKEND_REGISTRY = {}
 
 

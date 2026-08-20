@@ -13,8 +13,4 @@ from .backend_registry import (
 # Import all index modules to trigger @register_index decorators
 from .python_backend import PythonBackend
 
-__all__ = [
-    "BACKEND_REGISTRY",
-    "get_compute_backend",
-    "PythonBackend"
-]
+__all__ = ["BACKEND_REGISTRY", "get_compute_backend", "PythonBackend"]

@@ -4,9 +4,10 @@
 
 import math
 from typing import Any
+
 import numpy as np
-from numba import njit, cuda
 from netCDF4 import num2date
+from numba import cuda, njit
 
 from pyClimExtremes.logging.setup_logging import get_logger
 
@@ -15,6 +16,7 @@ logger = get_logger(__name__)
 # ==================================================================== #
 # === Spell duration calculation ===================================== #
 # ==================================================================== #
+
 
 def _count_consecutive_days(
     bool_array: np.ndarray,
@@ -31,7 +33,7 @@ def _count_consecutive_days(
     group_index : np.ndarray | None, default None
         Optional array mapping each time index to a group. If None,
         no group boundary handling is applied.
-    spells_can_span_groups : bool, default False  # ← Note: Different default from R
+    spells_can_span_groups : bool, default False
         If False, reset counters at group boundaries. Has no effect
         when group_index is None.
 
@@ -55,7 +57,9 @@ def _count_consecutive_days(
             elif group_changed.shape != current_run.shape:
                 # Broadcast to spatial dimensions
                 if current_run.ndim == 2:  # (spatial_x, spatial_y)
-                    current_run = np.where(group_changed[..., np.newaxis], 0, current_run)
+                    current_run = np.where(
+                        group_changed[..., np.newaxis], 0, current_run
+                    )
                 else:
                     current_run = np.where(group_changed, 0, current_run)
             else:
@@ -97,12 +101,16 @@ def _first_run_start(
     if start_date_idx >= end_date_idx:
         return np.full(cumulative_runs.shape[1:], -1, dtype=int)
 
-    window = cumulative_runs[start_date_idx+1:end_date_idx+1] >= min_run_length
+    window = (
+        cumulative_runs[start_date_idx + 1 : end_date_idx + 1]
+        >= min_run_length
+    )
     has_run = np.any(window, axis=0)
     first_end_rel = np.argmax(window, axis=0)
     first_end = (start_date_idx + 1) + first_end_rel
     first_start = first_end - (min_run_length - 1)
     return np.where(has_run, first_start, -1)
+
 
 def growing_season_length(
     tas_data: np.ndarray,
@@ -119,11 +127,7 @@ def growing_season_length(
     cold_runs = _count_consecutive_days(cold)
 
     n_groups = int(group_index.max()) + 1 if group_index.size else 0
-    out = np.full(
-        (n_groups,) + tas_data.shape[1:],
-        0.0,
-        dtype=np.float32
-    )
+    out = np.full((n_groups,) + tas_data.shape[1:], 0.0, dtype=np.float32)
 
     months = np.fromiter((d.month for d in dates), dtype=int, count=len(dates))
     first_half_months_set = set(first_half_months)
@@ -171,12 +175,14 @@ def growing_season_length(
         else:
             gsl_year_round = 0.0
 
-        gsl = np.where(both_found, gsl_standard,
-                np.where(warm_only, gsl_year_round, 0.0))
+        gsl = np.where(
+            both_found, gsl_standard, np.where(warm_only, gsl_year_round, 0.0)
+        )
 
         out[g] = gsl.astype(np.float32)
 
     return out
+
 
 def max_spell_length_by_group(
     bool_array: np.ndarray,
@@ -232,7 +238,9 @@ def max_spell_length_by_group(
         if spells_can_span_groups:
             spell_ends = in_spell & (is_last_timestep | next_is_false)
         else:
-            spell_ends = in_spell & (is_last_timestep | next_group_changes | next_is_false)
+            spell_ends = in_spell & (
+                is_last_timestep | next_group_changes | next_is_false
+            )
 
         if np.any(spell_ends):
             ended_lengths = np.where(spell_ends, current_run, 0)
@@ -301,15 +309,18 @@ def sum_spell_days_by_group(
         if spells_can_span_groups:
             spell_ends = in_spell & (is_last_timestep | next_is_false)
         else:
-            spell_ends = in_spell & (is_last_timestep | next_group_changes | next_is_false)
+            spell_ends = in_spell & (
+                is_last_timestep | next_group_changes | next_is_false
+            )
 
         if np.any(spell_ends):
             qualifying = spell_ends & (current_run >= min_spell_length)
             if np.any(qualifying):
-                result[current_group] += np.where(qualifying, current_run, 0).astype(np.int32)
+                result[current_group] += np.where(
+                    qualifying, current_run, 0
+                ).astype(np.int32)
 
     return result
-
 
 
 # ==================================================================== #
@@ -331,7 +342,10 @@ def _normalize_quantiles(
         raise ValueError(err_msg)
 
     if np.any((quantiles <= 0.0) | (quantiles >= 1.0)):
-        err_msg = f"quantile values must be strictly between 0 and 1, got {quantiles}"
+        err_msg = (
+            "quantile values must be strictly between 0 and 1,"
+            f"got {quantiles}"
+        )
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
 
@@ -381,6 +395,7 @@ def _verify_base_period_mask(
 
     return base_period_mask[group_index.astype(int)]
 
+
 def _get_day_of_year_array(
     time_array: np.ndarray,
     time_units: str,
@@ -401,7 +416,11 @@ def _get_day_of_year_array(
 def _get_days_per_year(calendar: str, doy: np.ndarray) -> int:
     """Infer the working day-of-year size from calendar metadata."""
     if calendar in [
-        "gregorian", "proleptic_gregorian", "standard", "julian", "all_leap"
+        "gregorian",
+        "proleptic_gregorian",
+        "standard",
+        "julian",
+        "all_leap",
     ]:
         has_leap = np.any(doy == 366)
         return 366 if has_leap else 365
@@ -420,7 +439,10 @@ def _prepare_temperature_quantile_inputs(
 ) -> tuple[np.ndarray, bool, np.ndarray, np.ndarray, int, int, int]:
     """Validate inputs and extract base-period arrays for the njit kernel."""
     if temp_data.ndim != 3:
-        err_msg = f"Expected temp_data with shape (time, lat, lon), got {temp_data.shape}"
+        err_msg = (
+            "Expected temp_data with shape (time, lat, lon), "
+            f"got {temp_data.shape}"
+        )
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
     if window_size % 2 == 0:
@@ -431,7 +453,9 @@ def _prepare_temperature_quantile_inputs(
     quantiles, is_scalar = _normalize_quantiles(quantile)
     _, n_lat, n_lon = temp_data.shape
 
-    daily_mask = _verify_base_period_mask(temp_data, base_period_mask, group_index)
+    daily_mask = _verify_base_period_mask(
+        temp_data, base_period_mask, group_index
+    )
     doy = _get_day_of_year_array(time_array, time_units, calendar)
     days_per_year = _get_days_per_year(calendar, doy)
 
@@ -441,12 +465,25 @@ def _prepare_temperature_quantile_inputs(
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
 
-    base_data = np.ascontiguousarray(temp_data[base_time_idx], dtype=np.float64)
+    base_data = np.ascontiguousarray(
+        temp_data[base_time_idx], dtype=np.float64
+    )
     base_doy = np.ascontiguousarray(doy[base_time_idx], dtype=np.int32)
-    return quantiles, is_scalar, base_data, base_doy, days_per_year, n_lat, n_lon
+    return (
+        quantiles,
+        is_scalar,
+        base_data,
+        base_doy,
+        days_per_year,
+        n_lat,
+        n_lon,
+    )
 
 
-@njit(cache=True, fastmath={"contract": True},)
+@njit(
+    cache=True,
+    fastmath={"contract": True},
+)
 def _temperature_quantiles_loop_cpu(
     base_data: np.ndarray,
     base_doy: np.ndarray,
@@ -499,9 +536,9 @@ def _temperature_quantiles_loop_cpu(
                     else:
                         lo = int(np.floor(h)) - 1
                         frac = h - np.floor(h)
-                        thresholds[q_idx, target_doy - 1, i, j] = (
-                            col[lo] + frac * (col[lo + 1] - col[lo])
-                        )
+                        thresholds[q_idx, target_doy - 1, i, j] = col[
+                            lo
+                        ] + frac * (col[lo + 1] - col[lo])
 
     return thresholds
 
@@ -527,7 +564,8 @@ def _temperature_quantiles_loop_gpu_kernel(
     n_base = base_data.shape[0]
     n_quantiles = quantiles.shape[0]
 
-    col: Any = cuda.local.array(1024, np.float64)  # type: ignore[arg-type]  # max practical window count
+    # max practical window count
+    col: Any = cuda.local.array(1024, np.float64)  # type: ignore[arg-type]
 
     for target_doy in range(1, days_per_year + 1):
         count = 0
@@ -561,8 +599,8 @@ def _temperature_quantiles_loop_gpu_kernel(
             else:
                 lo = int(math.floor(h)) - 1
                 frac = h - math.floor(h)
-                thresholds[q_idx, target_doy - 1, i, j] = (
-                    col[lo] + frac * (col[lo + 1] - col[lo])
+                thresholds[q_idx, target_doy - 1, i, j] = col[lo] + frac * (
+                    col[lo + 1] - col[lo]
                 )
 
 
@@ -590,7 +628,12 @@ def _temperature_quantiles_loop_gpu(
     threads_per_block = 64
     blocks_per_grid = (n_spatial + threads_per_block - 1) // threads_per_block
     _temperature_quantiles_loop_gpu_kernel[blocks_per_grid, threads_per_block](  # type: ignore[index]
-        d_base_data, d_base_doy, d_quantiles, half_win, days_per_year, d_thresholds
+        d_base_data,
+        d_base_doy,
+        d_quantiles,
+        half_win,
+        days_per_year,
+        d_thresholds,
     )
     return d_thresholds.copy_to_host()
 
@@ -604,7 +647,7 @@ def temperature_quantiles_estimation(
     time_units: str,
     calendar: str,
     window_size: int = 5,
-    bootstrap_samples: bool = False,  # reserved for future bootstrap implementations
+    bootstrap_samples: bool = False,  # reserved for future bootstrap imp.
     random_seed: int | None = None,
     use_cuda: bool = False,
 ) -> np.ndarray:
@@ -653,22 +696,38 @@ def temperature_quantiles_estimation(
     )
     logger.debug(
         "Computing temperature quantiles [%s] over %d base timesteps, %d DOYs",
-        _format_quantile_label(quantiles), base_data.shape[0], days_per_year,
+        _format_quantile_label(quantiles),
+        base_data.shape[0],
+        days_per_year,
     )
     if use_cuda:
         logger.debug("Using CUDA GPU acceleration for quantile computation")
         thresholds = _temperature_quantiles_loop_gpu(
-            base_data, base_doy, quantiles, window_size, days_per_year, n_lat, n_lon
+            base_data,
+            base_doy,
+            quantiles,
+            window_size,
+            days_per_year,
+            n_lat,
+            n_lon,
         )
     else:
         thresholds = _temperature_quantiles_loop_cpu(
-            base_data, base_doy, quantiles, window_size, days_per_year, n_lat, n_lon
+            base_data,
+            base_doy,
+            quantiles,
+            window_size,
+            days_per_year,
+            n_lat,
+            n_lon,
         )
     return thresholds[0] if is_scalar else thresholds
+
 
 # ==================================================================== #
 # === Quantile estimation for precipitation indices ================== #
 # ==================================================================== #
+
 
 def precipitation_quantiles_estimation(
     pr_data: np.ndarray,
@@ -714,14 +773,20 @@ def precipitation_quantiles_estimation(
         quantile threshold.
     """
     if pr_data.ndim != 3:
-        raise ValueError(f"Expected shape (time, lat, lon), got {pr_data.shape}")
+        raise ValueError(
+            f"Expected shape (time, lat, lon), got {pr_data.shape}"
+        )
 
     quantiles, is_scalar = _normalize_quantiles(quantile)
-    time_mask = _verify_base_period_mask(pr_data, base_period_mask, group_index)
+    time_mask = _verify_base_period_mask(
+        pr_data, base_period_mask, group_index
+    )
     baseline_data = pr_data[time_mask]
 
     if baseline_data.size == 0:
-        logger.warning("No data in baseline period after applying mask; returning NaN")
+        logger.warning(
+            "No data in baseline period after applying mask; returning NaN"
+        )
         return np.full(pr_data.shape[1:], np.nan, dtype=np.float64)
 
     wet_day_data = np.where(
@@ -732,5 +797,7 @@ def precipitation_quantiles_estimation(
     # NumPy's 'median_unbiased' method matches Hyndman-Fan type 8,
     # which is the same quantile convention used by climdex here:
     # https://numpy.org/doc/2.0/reference/generated/numpy.quantile.html
-    result = np.nanquantile(wet_day_data, quantiles, axis=0, method="median_unbiased")
+    result = np.nanquantile(
+        wet_day_data, quantiles, axis=0, method="median_unbiased"
+    )
     return result[0] if is_scalar else result

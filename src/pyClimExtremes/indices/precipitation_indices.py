@@ -1,9 +1,14 @@
 import inspect
+
 import numpy as np
-from pyClimExtremes.indices.registry import register_index
+
 from pyClimExtremes.indices.base_index import (
-    BaseIndex, SpellDurationIndex, ThresholdIndex, QuantileThresholdIndex
+    BaseIndex,
+    QuantileThresholdIndex,
+    SpellDurationIndex,
+    ThresholdIndex,
 )
+from pyClimExtremes.indices.registry import register_index
 from pyClimExtremes.logging.setup_logging import get_logger
 
 logger = get_logger(__name__)
@@ -22,12 +27,9 @@ class CDDINDEX(SpellDurationIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
-    fixed_threshold = {
-        "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "cdd"
@@ -47,12 +49,9 @@ class CWDINDEX(SpellDurationIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
-    fixed_threshold = {
-        "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "cwd"
@@ -72,12 +71,9 @@ class PRCPTOTINDEX(BaseIndex):
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
+        "kg m-2 s-1": "kg m-2",
     }
-    fixed_threshold = {
-        "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "prcptot"
@@ -96,7 +92,7 @@ class RnnmmINDEX(ThresholdIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
     default_threshold = None  # Must be provided by user
     required_vars = ["pr"]
@@ -117,12 +113,9 @@ class r1mmINDEX(BaseIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
-    fixed_threshold = {
-        "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r1mm"
@@ -141,12 +134,9 @@ class r10mmINDEX(BaseIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
-    fixed_threshold = {
-        "mm d-1": 10.0,
-        "kg m-2 s-1": 10.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 10.0, "kg m-2 s-1": 10.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r10mm"
@@ -165,15 +155,13 @@ class r20mmINDEX(BaseIndex):
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
-        "kg m-2 s-1": "days"
+        "kg m-2 s-1": "days",
     }
-    fixed_threshold = {
-        "mm d-1": 20.0,
-        "kg m-2 s-1": 20.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 20.0, "kg m-2 s-1": 20.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r20mm"
+
 
 @register_index
 class RXndayINDEX(ThresholdIndex):
@@ -186,9 +174,9 @@ class RXndayINDEX(ThresholdIndex):
     index_aliases = ["rxnday", "Rxnday", "rxndayETCCDI"]
     index_long_name = "Maximum n-day precipitation"
     index_units = "mm"
-    unit_after_aggregation = {   # before aggregation -> after aggregation
+    unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
+        "kg m-2 s-1": "kg m-2",
     }
     default_threshold = None  # Must be provided by user
     required_vars = ["pr"]
@@ -209,7 +197,7 @@ class Rx1dayINDEX(BaseIndex):
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
+        "kg m-2 s-1": "kg m-2",
     }
     fixed_threshold = None  # Not used
     required_vars = ["pr"]
@@ -230,7 +218,7 @@ class Rx5dayINDEX(BaseIndex):
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
+        "kg m-2 s-1": "kg m-2",
     }
     fixed_threshold = None  # Not used
     required_vars = ["pr"]
@@ -251,12 +239,9 @@ class SDIIINDEX(BaseIndex):
     index_units = "mm d-1"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm d-1",
-        "kg m-2 s-1": "kg m-2 s-1"
+        "kg m-2 s-1": "kg m-2 s-1",
     }
-    fixed_threshold = {
-        "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
-    }
+    fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "sdii"
@@ -277,10 +262,7 @@ class R95pIndex(QuantileThresholdIndex):
         "95th percentile of wet-day precipitation"
     )
     index_units = "mm"
-    unit_after_aggregation = {
-        "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
-    }
+    unit_after_aggregation = {"mm d-1": "mm", "kg m-2 s-1": "kg m-2"}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r95p"
@@ -303,17 +285,12 @@ class R99pIndex(QuantileThresholdIndex):
         "99th percentile of wet-day precipitation"
     )
     index_units = "mm"
-    unit_after_aggregation = {
-        "mm d-1": "mm",
-        "kg m-2 s-1": "kg m-2"
-    }
+    unit_after_aggregation = {"mm d-1": "mm", "kg m-2 s-1": "kg m-2"}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r99p"
     fixed_threshold = None
     quantile_threshold_index_id = "pr_q99p"
-
-
 
 
 @register_index
@@ -329,18 +306,17 @@ class R95pTOTIndex(QuantileThresholdIndex):
     index_type = "precipitation"
     index_id = "r95pTOTETCCDI"
     index_aliases = ["r95ptot", "R95pTOT", "r95pTOTETCCDI"]
-    index_long_name = "Contribution of very wet days to total precipitation (%)"
+    index_long_name = (
+        "Contribution of very wet days to total precipitation (%)"
+    )
     index_units = "%"
-    unit_after_aggregation = {
-        "mm d-1": "%",
-        "kg m-2 s-1": "%"
-    }
+    unit_after_aggregation = {"mm d-1": "%", "kg m-2 s-1": "%"}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r95p_tot"
-    fixed_threshold = { # used for prcptot calculation
+    fixed_threshold = {  # used for prcptot calculation
         "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
+        "kg m-2 s-1": 1.0 / 86400.0,
     }
     quantile_threshold_index_id = "pr_q95p"
 
@@ -358,17 +334,16 @@ class R99pTOTIndex(QuantileThresholdIndex):
     index_type = "precipitation"
     index_id = "r99pTOTETCCDI"
     index_aliases = ["r99ptot", "R99pTOT", "r99pTOTETCCDI"]
-    index_long_name = "Contribution of extremely wet days to total precipitation (%)"
+    index_long_name = (
+        "Contribution of extremely wet days to total precipitation (%)"
+    )
     index_units = "%"
-    unit_after_aggregation = {
-        "mm d-1": "%",
-        "kg m-2 s-1": "%"
-    }
+    unit_after_aggregation = {"mm d-1": "%", "kg m-2 s-1": "%"}
     required_vars = ["pr"]
     frequencies = ["yr"]
     backend_callable_name = "r99p_tot"
-    fixed_threshold = { # used for prcptot calculation
+    fixed_threshold = {  # used for prcptot calculation
         "mm d-1": 1.0,
-        "kg m-2 s-1": 1.0 / 86400.0
+        "kg m-2 s-1": 1.0 / 86400.0,
     }
     quantile_threshold_index_id = "pr_q99p"

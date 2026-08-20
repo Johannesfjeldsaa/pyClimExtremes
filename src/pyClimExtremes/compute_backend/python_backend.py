@@ -3,26 +3,30 @@ from functools import partial, wraps
 from typing import Any, Callable
 
 import numpy as np
-from numba import cuda
 from netCDF4 import num2date
+from numba import cuda
 
-from pyClimExtremes.logging.setup_logging import get_logger
 from pyClimExtremes.compute_backend.backend_registry import register_backend
 from pyClimExtremes.compute_backend.python_backend_helper_methods import (
-    temperature_quantiles_estimation,
-    precipitation_quantiles_estimation,
     growing_season_length,
     max_spell_length_by_group,
+    precipitation_quantiles_estimation,
     sum_spell_days_by_group,
+    temperature_quantiles_estimation,
 )
 from pyClimExtremes.indices.registry import (
-    ALL_FREQUENCIES, get_frequency_definition
+    ALL_FREQUENCIES,
+    get_frequency_definition,
 )
+from pyClimExtremes.logging.setup_logging import get_logger
 
 logger = get_logger(__name__)
 
+
 def _normalize_dates_sequence(dates: Any) -> list[Any]:
-    """Convert num2date output to a concrete sequence for downstream iteration."""
+    """Convert num2date output to a concrete sequence for downstream
+    iteration.
+    """
     if isinstance(dates, np.ndarray):
         return dates.reshape(-1).tolist()
     if np.isscalar(dates):
@@ -30,9 +34,7 @@ def _normalize_dates_sequence(dates: Any) -> list[Any]:
     return list(dates)
 
 
-def check_supported_compute_frequencies(
-    func: Callable
-) -> Callable:
+def check_supported_compute_frequencies(func: Callable) -> Callable:
     """Decorator to check if compute_fq is supported."""
 
     @wraps(func)
@@ -48,8 +50,13 @@ def check_supported_compute_frequencies(
 
     return wrapper
 
-def _masked_group_inv(frequency, years: np.ndarray, months: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Group only timesteps whose month belongs to the frequency; others get -1."""
+
+def _masked_group_inv(
+    frequency, years: np.ndarray, months: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Group only timesteps whose month belongs to the frequency;
+    others get -1.
+    """
     group_key = frequency.group_key_factory()(years, months)
     valid_mask = np.isin(months, frequency.months)
 
@@ -57,15 +64,24 @@ def _masked_group_inv(frequency, years: np.ndarray, months: np.ndarray) -> tuple
     uniq, valid_inv = np.unique(group_key[valid_mask], return_inverse=True)
 
     if frequency.fq_type == "season" and uniq.size:
-        complete_groups = np.array([
-            np.all(np.isin(frequency.months, months[valid_mask][valid_inv == group]))
-            for group in range(uniq.size)
-        ])
+        complete_groups = np.array(
+            [
+                np.all(
+                    np.isin(
+                        frequency.months,
+                        months[valid_mask][valid_inv == group],
+                    )
+                )
+                for group in range(uniq.size)
+            ]
+        )
         valid_inv[~complete_groups[valid_inv]] = -1
         kept_groups = np.flatnonzero(complete_groups)
         group_renumbering = np.full(uniq.size, -1, dtype=int)
         group_renumbering[kept_groups] = np.arange(kept_groups.size)
-        valid_inv[valid_inv >= 0] = group_renumbering[valid_inv[valid_inv >= 0]]
+        valid_inv[valid_inv >= 0] = group_renumbering[
+            valid_inv[valid_inv >= 0]
+        ]
         uniq = uniq[kept_groups]
 
     inv[valid_mask] = valid_inv
@@ -98,11 +114,12 @@ class PythonBackend:
         self._temperature_quantiles_estimation = partial(
             temperature_quantiles_estimation, use_cuda=self.use_cuda
         )
-        self._precipitation_quantiles_estimation = precipitation_quantiles_estimation
+        self._precipitation_quantiles_estimation = (
+            precipitation_quantiles_estimation
+        )
         self._growing_season_length = growing_season_length
         self._max_spell_length_by_group = max_spell_length_by_group
         self._sum_spell_days_by_group = sum_spell_days_by_group
-
 
     def get_time_out(
         self,
@@ -302,17 +319,17 @@ class PythonBackend:
     ):
         """Compute one or more TX percentile thresholds."""
         return self._temperature_quantiles_estimation(
-                temp_data=tasmax_data,
-                quantile=quantile,
-                base_period_mask=base_period_mask,
-                group_index=group_index,
-                time_array=time_array,
-                time_units=time_units,
-                calendar=calendar,
-                window_size=window_size,
-                bootstrap_samples=bootstrap_samples,
-                random_seed=random_seed,
-            )
+            temp_data=tasmax_data,
+            quantile=quantile,
+            base_period_mask=base_period_mask,
+            group_index=group_index,
+            time_array=time_array,
+            time_units=time_units,
+            calendar=calendar,
+            window_size=window_size,
+            bootstrap_samples=bootstrap_samples,
+            random_seed=random_seed,
+        )
 
     @check_supported_compute_frequencies
     def tx_q10p(
@@ -334,14 +351,14 @@ class PythonBackend:
             tasmax_data=tasmax_data,
             group_index=group_index,
             quantile=0.1,
-                base_period_mask=base_period_mask,
-                time_array=time_array,
-                time_units=time_units,
-                calendar=calendar,
-                window_size=window_size,
-                bootstrap_samples=bootstrap_samples,
-                random_seed=random_seed,
-            )
+            base_period_mask=base_period_mask,
+            time_array=time_array,
+            time_units=time_units,
+            calendar=calendar,
+            window_size=window_size,
+            bootstrap_samples=bootstrap_samples,
+            random_seed=random_seed,
+        )
 
     @check_supported_compute_frequencies
     def tx_q90p(
@@ -363,27 +380,26 @@ class PythonBackend:
             tasmax_data=tasmax_data,
             group_index=group_index,
             quantile=0.9,
-                base_period_mask=base_period_mask,
-                time_array=time_array,
-                time_units=time_units,
-                calendar=calendar,
-                window_size=window_size,
-                bootstrap_samples=bootstrap_samples,
-                random_seed=random_seed,
-            )
-
+            base_period_mask=base_period_mask,
+            time_array=time_array,
+            time_units=time_units,
+            calendar=calendar,
+            window_size=window_size,
+            bootstrap_samples=bootstrap_samples,
+            random_seed=random_seed,
+        )
 
     # --- precipitation quantiles ---
 
     @check_supported_compute_frequencies
     def pr_qXXp(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
         quantile,
-        base_period_mask:   np.ndarray,
-        wet_day_threshold:  float,
+        base_period_mask: np.ndarray,
+        wet_day_threshold: float,
     ) -> np.ndarray:
         """Compute one or more wet-day precipitation percentile thresholds."""
         return self._precipitation_quantiles_estimation(
@@ -397,12 +413,12 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def pr_q95p(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        quantile:           float,
-        base_period_mask:   np.ndarray,
-        wet_day_threshold:  float,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        quantile: float,
+        base_period_mask: np.ndarray,
+        wet_day_threshold: float,
     ) -> np.ndarray:
         """Wet-day 95th percentile precipitation threshold per grid point."""
         return self.pr_qXXp(
@@ -417,12 +433,12 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def pr_q99p(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        quantile:           float,
-        base_period_mask:   np.ndarray,
-        wet_day_threshold:  float,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        quantile: float,
+        base_period_mask: np.ndarray,
+        wet_day_threshold: float,
     ) -> np.ndarray:
         """Wet-day 99th percentile precipitation threshold per grid point."""
         return self.pr_qXXp(
@@ -434,7 +450,6 @@ class PythonBackend:
             wet_day_threshold=wet_day_threshold,
         )
 
-
     # ================================================================ #
     # --- Temperature Indices ======================================== #
     # ================================================================ #
@@ -444,10 +459,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def txx(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Maximum of daily maximum temperature aggregated by period."""
 
@@ -459,10 +474,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def txn(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Minimum of daily maximum temperature aggregated by period."""
 
@@ -471,14 +486,13 @@ class PythonBackend:
 
         return txn
 
-
     @check_supported_compute_frequencies
     def tnx(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Maximum of daily minimum temperature aggregated by period."""
 
@@ -490,10 +504,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tnn(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray ,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Minimum of daily minimum temperature aggregated by period."""
 
@@ -505,11 +519,11 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def dtr(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Diurnal temperature range aggregated by period."""
 
@@ -522,10 +536,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def fd(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """Frost days (number of days with Tmin < 0°C or 273.15 K) for year
 
@@ -545,10 +559,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def su(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        threshold:          float
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold: float,
     ):
         """Summer days (number of days with Tmax > 25°C or 298.15 K) for year
 
@@ -562,8 +576,7 @@ class PythonBackend:
         summer_days_daily = (tasmax_data > threshold).astype(int)
         su = self._aggregate_by_group(summer_days_daily, group_index, np.sum)
         logger.debug(
-            "Computed SU with threshold=%s and shape %s",
-            threshold, su.shape
+            "Computed SU with threshold=%s and shape %s", threshold, su.shape
         )
 
         return su
@@ -571,10 +584,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def id(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """Ice days (number of days with Tmax < 0°C or 273.15 K) for year
 
@@ -594,10 +607,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tr(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """Tropical nights (number of days with Tmin > 20°C or 293.15 K)
         for year
@@ -620,24 +633,26 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def gsl(
         self,
-        compute_fq:         str,
-        tas_data:           np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float,
-        time_array:         np.ndarray | None = None,
-        time_units:         str | None = None,
-        calendar:           str | None = None,
-        lat:                np.ndarray | None = None,
+        compute_fq: str,
+        tas_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
+        time_array: np.ndarray | None = None,
+        time_units: str | None = None,
+        calendar: str | None = None,
+        lat: np.ndarray | None = None,
     ):
         if compute_fq != "yr":
-            err_msg = f"GSL only supports annual frequency 'yr', got '{compute_fq}'"
+            err_msg = (
+                f"GSL only supports annual frequency 'yr', got '{compute_fq}'"
+            )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
 
         if time_array is None or time_units is None or calendar is None:
             err_msg = (
-                "GSL requires time_array, time_units, and calendar parameters. "
-                "These must be passed from the index computation pipeline."
+                "GSL requires time_array, time_units, and calendar parameters."
+                " These must be passed from the index computation pipeline."
             )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
@@ -645,14 +660,21 @@ class PythonBackend:
         dates = _normalize_dates_sequence(
             num2date(time_array, units=time_units, calendar=calendar)
         )
-        years = np.fromiter((d.year for d in dates), dtype=int, count=len(time_array))
-        months = np.fromiter((d.month for d in dates), dtype=int, count=len(time_array))
+        years = np.fromiter(
+            (d.year for d in dates), dtype=int, count=len(time_array)
+        )
+        months = np.fromiter(
+            (d.month for d in dates), dtype=int, count=len(time_array)
+        )
 
         n_groups = int(group_index.max()) + 1 if group_index.size else 0
         out = np.full((n_groups,) + tas_data.shape[1:], 0.0, dtype=np.float32)
 
         if lat is None:
-            raise ValueError("Latitude array is required for GSL computation to determine hemispheres.")
+            raise ValueError(
+                "Latitude array is required for GSL computation "
+                "to determine hemispheres."
+            )
 
         nh_mask = lat >= 0
         sh_mask = lat < 0
@@ -675,7 +697,9 @@ class PythonBackend:
         dates_sh = np.asarray(dates)[inset]
         years_gsl_sh = years_gsl[inset]
 
-        unique_gsl_years, inv_gsl = np.unique(years_gsl_sh, return_inverse=True)
+        unique_gsl_years, inv_gsl = np.unique(
+            years_gsl_sh, return_inverse=True
+        )
 
         gsl_sh = self._growing_season_length(
             tas_data=tas_sh,
@@ -697,18 +721,24 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tn10p(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily minimum temperature < 10th percentile (TN10p).
-        """
+        """Percentage of days when daily minimum temperature < 10th percentile (TN10p)."""
         exceed_mask = tasmin_data < threshold_array
         n_groups = int(group_index.max()) + 1
-        exceed_count = self._aggregate_by_group(exceed_mask.astype(np.float32), group_index, np.sum)
-        days_per_group = np.array([np.sum(group_index == i) for i in range(n_groups)], dtype=np.float32)
-        days_per_group = days_per_group.reshape((n_groups,) + (1,) * (exceed_mask.ndim - 1))
+        exceed_count = self._aggregate_by_group(
+            exceed_mask.astype(np.float32), group_index, np.sum
+        )
+        days_per_group = np.array(
+            [np.sum(group_index == i) for i in range(n_groups)],
+            dtype=np.float32,
+        )
+        days_per_group = days_per_group.reshape(
+            (n_groups,) + (1,) * (exceed_mask.ndim - 1)
+        )
         tn10p = 100.0 * exceed_count / days_per_group
         logger.debug(f"Computed TN10p with shape {tn10p.shape}")
         return tn10p
@@ -716,18 +746,24 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tn90p(
         self,
-        compute_fq:         str,
-        tasmin_data:        np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily minimum temperature > 90th percentile (TN90p).
-        """
+        """Percentage of days when daily minimum temperature > 90th percentile (TN90p)."""
         exceed_mask = tasmin_data > threshold_array
         n_groups = int(group_index.max()) + 1
-        exceed_count = self._aggregate_by_group(exceed_mask.astype(np.float32), group_index, np.sum)
-        days_per_group = np.array([np.sum(group_index == i) for i in range(n_groups)], dtype=np.float32)
-        days_per_group = days_per_group.reshape((n_groups,) + (1,) * (exceed_mask.ndim - 1))
+        exceed_count = self._aggregate_by_group(
+            exceed_mask.astype(np.float32), group_index, np.sum
+        )
+        days_per_group = np.array(
+            [np.sum(group_index == i) for i in range(n_groups)],
+            dtype=np.float32,
+        )
+        days_per_group = days_per_group.reshape(
+            (n_groups,) + (1,) * (exceed_mask.ndim - 1)
+        )
         tn90p = 100.0 * exceed_count / days_per_group
         logger.debug(f"Computed TN90p with shape {tn90p.shape}")
         return tn90p
@@ -735,18 +771,26 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tx10p(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily maximum temperature < 10th percentile (TX10p).
+        """Percentage of days when daily maximum temperature < 10th
+        percentile (TX10p).
         """
         exceed_mask = tasmax_data < threshold_array
         n_groups = int(group_index.max()) + 1
-        exceed_count = self._aggregate_by_group(exceed_mask.astype(np.float32), group_index, np.sum)
-        days_per_group = np.array([np.sum(group_index == i) for i in range(n_groups)], dtype=np.float32)
-        days_per_group = days_per_group.reshape((n_groups,) + (1,) * (exceed_mask.ndim - 1))
+        exceed_count = self._aggregate_by_group(
+            exceed_mask.astype(np.float32), group_index, np.sum
+        )
+        days_per_group = np.array(
+            [np.sum(group_index == i) for i in range(n_groups)],
+            dtype=np.float32,
+        )
+        days_per_group = days_per_group.reshape(
+            (n_groups,) + (1,) * (exceed_mask.ndim - 1)
+        )
         tx10p = 100.0 * exceed_count / days_per_group
         logger.debug(f"Computed TX10p with shape {tx10p.shape}")
         return tx10p
@@ -754,18 +798,24 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def tx90p(
         self,
-        compute_fq:         str,
-        tasmax_data:        np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily maximum temperature > 90th percentile (TX90p).
-        """
+        """Percentage of days when daily maximum temperature > 90th percentile (TX90p)."""
         exceed_mask = tasmax_data > threshold_array
         n_groups = int(group_index.max()) + 1
-        exceed_count = self._aggregate_by_group(exceed_mask.astype(np.float32), group_index, np.sum)
-        days_per_group = np.array([np.sum(group_index == i) for i in range(n_groups)], dtype=np.float32)
-        days_per_group = days_per_group.reshape((n_groups,) + (1,) * (exceed_mask.ndim - 1))
+        exceed_count = self._aggregate_by_group(
+            exceed_mask.astype(np.float32), group_index, np.sum
+        )
+        days_per_group = np.array(
+            [np.sum(group_index == i) for i in range(n_groups)],
+            dtype=np.float32,
+        )
+        days_per_group = days_per_group.reshape(
+            (n_groups,) + (1,) * (exceed_mask.ndim - 1)
+        )
         tx90p = 100.0 * exceed_count / days_per_group
         logger.debug(f"Computed TX90p with shape {tx90p.shape}")
         return tx90p
@@ -773,10 +823,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def wsdi(
         self,
-        compute_fq:             str,
-        tasmax_data:            np.ndarray,
-        group_index:            np.ndarray,
-        threshold_array:        np.ndarray,
+        compute_fq: str,
+        tasmax_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
         spells_can_span_groups: bool,
     ):
         """Warm spell duration index (WSDI).
@@ -794,10 +844,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def csdi(
         self,
-        compute_fq:             str,
-        tasmin_data:            np.ndarray,
-        group_index:            np.ndarray,
-        threshold_array:        np.ndarray,
+        compute_fq: str,
+        tasmin_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
         spells_can_span_groups: bool,
     ):
         """Cold spell duration index (CSDI).
@@ -847,8 +897,12 @@ class PythonBackend:
 
         result = max_cdd.astype(np.float32, copy=False)
         if spells_can_span_groups:
-            all_dry_in_group = self._aggregate_by_group(is_dry, group_index, np.all)
-            result = np.where(all_dry_in_group & ~has_spell_end, np.nan, result)
+            all_dry_in_group = self._aggregate_by_group(
+                is_dry, group_index, np.all
+            )
+            result = np.where(
+                all_dry_in_group & ~has_spell_end, np.nan, result
+            )
 
         # Apply data quality mask (like R's na.mask)
         if mask is not None:
@@ -861,10 +915,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def cwd(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
         spells_can_span_groups: bool,
     ):
         """
@@ -886,21 +940,24 @@ class PythonBackend:
 
         result = max_cwd.astype(np.float32, copy=False)
         if spells_can_span_groups:
-            all_wet_in_group = self._aggregate_by_group(is_wet, group_index, np.all)
-            result = np.where(all_wet_in_group & ~has_spell_end, np.nan, result)
+            all_wet_in_group = self._aggregate_by_group(
+                is_wet, group_index, np.all
+            )
+            result = np.where(
+                all_wet_in_group & ~has_spell_end, np.nan, result
+            )
 
         logger.debug(f"Computed CWD with shape {result.shape}")
 
         return result
 
-
     @check_supported_compute_frequencies
     def rxnday(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        threshold:          int
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold: int,
     ):
         """
         Maximum n-day precipitation over period.
@@ -913,7 +970,7 @@ class PythonBackend:
         n_days : int
             Number of days over which to compute maximum precipitation sum.
         """
-         # we have to convolve with a window of 5 days to get the rolling sums
+        # we have to convolve with a window of 5 days to get the rolling sums
         window_size = threshold
         if window_size < 1:
             err_msg = f"Invalid window_size {window_size}, must be >= 1"
@@ -931,7 +988,6 @@ class PythonBackend:
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
 
-
             # To compute the rolling sum over the time dimension (axis 0), we
             # can take the cumulative sum over the array. Requiring all time steps
             # to be observed the valid indices are cumsum[window_size - 1 :].
@@ -944,13 +1000,12 @@ class PythonBackend:
             #   dtype=pr_data.dtype
             # ) but the implementation below was faster for test on large arrays.
             cumsum = np.cumsum(pr_data, axis=0)
-            rolling_sum = (
-                cumsum[window_size - 1 :] -
-                np.concatenate(
-                    (np.zeros((1,) + pr_data.shape[1:], dtype=pr_data.dtype),
-                    cumsum[:-window_size]),
-                    axis=0
-                )
+            rolling_sum = cumsum[window_size - 1 :] - np.concatenate(
+                (
+                    np.zeros((1,) + pr_data.shape[1:], dtype=pr_data.dtype),
+                    cumsum[:-window_size],
+                ),
+                axis=0,
             )
 
             # the shape of rolling_sum is (time - window_size + 1, lat, lon)
@@ -964,20 +1019,18 @@ class PythonBackend:
             )
 
         logger.debug(
-            "Computed rx%sday with shape %s",
-            window_size, rxnday.shape
+            "Computed rx%sday with shape %s", window_size, rxnday.shape
         )
 
         return rxnday
 
-
     @check_supported_compute_frequencies
     def rx1day(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """
         Maximum 1-day precipitation over period
@@ -987,19 +1040,18 @@ class PythonBackend:
             compute_fq=compute_fq,
             pr_data=pr_data,
             group_index=group_index,
-            threshold=1
+            threshold=1,
         )
 
         return rx1day
 
-
     @check_supported_compute_frequencies
     def rx5day(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    None = None # not used
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: None = None,  # not used
     ):
         """Maximum 5-day precipitation over period
 
@@ -1011,7 +1063,7 @@ class PythonBackend:
             compute_fq=compute_fq,
             pr_data=pr_data,
             group_index=group_index,
-            threshold=5
+            threshold=5,
         )
 
         return rx5day
@@ -1019,10 +1071,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def sdii(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """
         Simple daily intensity index (SDII): total precipitation on wet days
@@ -1052,10 +1104,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def rnnmm(
         self,
-        compute_fq:     str,
-        pr_data:        np.ndarray,
-        group_index:    np.ndarray,
-        threshold:      float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold: float,
     ):
         """
         Number of days with precipitation >= threshold (e.g., 1 mm).
@@ -1072,10 +1124,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r1mm(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """
         Annual total wet-day precipitation (sum of daily precipitation on days
@@ -1093,10 +1145,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r10mm(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """
         Annual total precipitation on days with precipitation >= 10 mm
@@ -1114,10 +1166,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r20mm(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        fixed_threshold:    float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """
         Annual total precipitation on days with precipitation >= 20 mm
@@ -1135,10 +1187,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def prcptot(
         self,
-        compute_fq:     str,
-        pr_data:        np.ndarray,
-        group_index:    np.ndarray,
-        fixed_threshold:      float
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        fixed_threshold: float,
     ):
         """
         Annual sum of precipitation on days with precipitation >= 1 mm (or
@@ -1155,10 +1207,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r95p(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
         """Sum of precipitation on very wet days (R95p).
 
@@ -1168,7 +1220,9 @@ class PythonBackend:
         exceed_mask = pr_data > threshold_array
 
         # Sum precipitation on wet days
-        r95p = self._aggregate_by_group(pr_data * exceed_mask, group_index, np.sum)
+        r95p = self._aggregate_by_group(
+            pr_data * exceed_mask, group_index, np.sum
+        )
 
         logger.debug(f"Computed R95p with shape {r95p.shape}")
         return r95p
@@ -1176,10 +1230,10 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r99p(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
     ):
         """Sum of precipitation on extremely wet days (R99p).
 
@@ -1189,7 +1243,9 @@ class PythonBackend:
         exceed_mask = pr_data > threshold_array
 
         # Sum precipitation on wet days
-        r99p = self._aggregate_by_group(pr_data * exceed_mask, group_index, np.sum)
+        r99p = self._aggregate_by_group(
+            pr_data * exceed_mask, group_index, np.sum
+        )
 
         logger.debug(f"Computed R99p with shape {r99p.shape}")
         return r99p
@@ -1197,11 +1253,11 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r95p_tot(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
-        fixed_threshold:    float,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
+        fixed_threshold: float,
     ):
         """Percentage contribution of very wet days to total
         precipitation on wet days(R95pTOT).
@@ -1215,11 +1271,15 @@ class PythonBackend:
         """
         # Compute R95p (sum on wet days; threshold_array is (lat, lon), broadcasts)
         exceed_mask = pr_data > threshold_array
-        r95p = self._aggregate_by_group(pr_data * exceed_mask, group_index, np.sum)
+        r95p = self._aggregate_by_group(
+            pr_data * exceed_mask, group_index, np.sum
+        )
 
         # Compute PRCPTOT (total precipitation on wet days, >= 1mm)
         wet_mask = pr_data >= fixed_threshold
-        prcptot = self._aggregate_by_group(pr_data * wet_mask, group_index, np.sum)
+        prcptot = self._aggregate_by_group(
+            pr_data * wet_mask, group_index, np.sum
+        )
 
         # Avoid division by zero
         r95p_tot = np.full(prcptot.shape, np.nan, dtype=float)
@@ -1236,11 +1296,11 @@ class PythonBackend:
     @check_supported_compute_frequencies
     def r99p_tot(
         self,
-        compute_fq:         str,
-        pr_data:            np.ndarray,
-        group_index:        np.ndarray,
-        threshold_array:    np.ndarray,
-        fixed_threshold:    float,
+        compute_fq: str,
+        pr_data: np.ndarray,
+        group_index: np.ndarray,
+        threshold_array: np.ndarray,
+        fixed_threshold: float,
     ):
         """Percentage contribution of extremely wet days to total
         precipitation on wet days (R99pTOT).
@@ -1254,11 +1314,15 @@ class PythonBackend:
         """
         # Compute R99p (sum on wet days; threshold_array is (lat, lon), broadcasts)
         exceed_mask = pr_data > threshold_array
-        r99p = self._aggregate_by_group(pr_data * exceed_mask, group_index, np.sum)
+        r99p = self._aggregate_by_group(
+            pr_data * exceed_mask, group_index, np.sum
+        )
 
         # Compute PRCPTOT (total precipitation on wet days, >= 1mm)
         wet_mask = pr_data >= fixed_threshold
-        prcptot = self._aggregate_by_group(pr_data * wet_mask, group_index, np.sum)
+        prcptot = self._aggregate_by_group(
+            pr_data * wet_mask, group_index, np.sum
+        )
 
         # Avoid division by zero
         r99p_tot = np.full(prcptot.shape, np.nan, dtype=float)
@@ -1271,4 +1335,3 @@ class PythonBackend:
 
         logger.debug(f"Computed R99pTOT with shape {r99p_tot.shape}")
         return r99p_tot
-

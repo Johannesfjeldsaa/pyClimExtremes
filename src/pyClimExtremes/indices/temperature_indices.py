@@ -1,11 +1,12 @@
-
 import numpy as np
 
-from pyClimExtremes.indices.registry import register_index
 from pyClimExtremes.indices.base_index import (
-    BaseIndex, ThresholdIndex,
-    QuantileThresholdIndex, SpellDurationQuantileThresholdIndex
+    BaseIndex,
+    QuantileThresholdIndex,
+    SpellDurationQuantileThresholdIndex,
+    ThresholdIndex,
 )
+from pyClimExtremes.indices.registry import register_index
 from pyClimExtremes.logging.setup_logging import get_logger
 
 logger = get_logger(__name__)
@@ -23,13 +24,10 @@ class FDINDEX(BaseIndex):
     index_long_name = "Frost days"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': "days",
-        'K': "days"
+        "deg_C": "days",
+        "K": "days",
     }
-    fixed_threshold = {
-        'deg_C': 0.0,
-        'K': 273.15
-    }
+    fixed_threshold = {"deg_C": 0.0, "K": 273.15}
     required_vars = ["tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "fd"
@@ -46,13 +44,10 @@ class SUINDEX(ThresholdIndex):
     index_long_name = "Summer days"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': "days",
-        'K': "days"
+        "deg_C": "days",
+        "K": "days",
     }
-    default_threshold = {
-        'deg_C': 25.0,
-        'K': 298.15
-    }
+    default_threshold = {"deg_C": 25.0, "K": 298.15}
     required_vars = ["tasmax"]
     frequencies = ["yr"]
     backend_callable_name = "su"
@@ -71,13 +66,10 @@ class IDINDEX(BaseIndex):
     index_long_name = "Ice days"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': "days",
-        'K': "days"
+        "deg_C": "days",
+        "K": "days",
     }
-    fixed_threshold = {
-        'deg_C': 0.0,
-        'K': 273.15
-    }
+    fixed_threshold = {"deg_C": 0.0, "K": 273.15}
     required_vars = ["tasmax"]
     frequencies = ["yr"]
     backend_callable_name = "id"
@@ -95,19 +87,16 @@ class TRINDEX(BaseIndex):
     index_long_name = "Tropical nights"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': "days",
-        'K': "days"
+        "deg_C": "days",
+        "K": "days",
     }
-    fixed_threshold = {
-        'deg_C': 20.0,
-        'K': 293.15
-    }
+    fixed_threshold = {"deg_C": 20.0, "K": 293.15}
     required_vars = ["tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "tr"
 
 
-#@register_index
+# @register_index
 class GSLIndex(BaseIndex):
     """
     Growing season length (gslETCCDI).
@@ -119,13 +108,10 @@ class GSLIndex(BaseIndex):
     index_long_name = "Growing season length"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': "days",
-        'K': "days"
+        "deg_C": "days",
+        "K": "days",
     }
-    fixed_threshold = {
-        'deg_C': 5.0,
-        'K': 278.15
-    }
+    fixed_threshold = {"deg_C": 5.0, "K": 278.15}
     required_vars = ["tas"]
     frequencies = ["yr"]
     backend_callable_name = "gsl"
@@ -143,8 +129,8 @@ class TXxIndex(BaseIndex):
     index_long_name = "Maximum of daily maximum temperature"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': 'deg_C',
-        'K': 'K'
+        "deg_C": "deg_C",
+        "K": "K",
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmax"]
@@ -164,8 +150,8 @@ class TXnIndex(BaseIndex):
     index_long_name = "Minimum of daily maximum temperature"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': 'deg_C',
-        'K': 'K'
+        "deg_C": "deg_C",
+        "K": "K",
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmax"]
@@ -185,8 +171,8 @@ class TNxIndex(BaseIndex):
     index_long_name = "Maximum of daily minimum temperature"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': 'deg_C',
-        'K': 'K'
+        "deg_C": "deg_C",
+        "K": "K",
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmin"]
@@ -206,8 +192,8 @@ class TNnIndex(BaseIndex):
     index_long_name = "Minimum of daily minimum temperature"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': 'deg_C',
-        'K': 'K'
+        "deg_C": "deg_C",
+        "K": "K",
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmin"]
@@ -225,13 +211,14 @@ class DTRIndex(BaseIndex):
     index_long_name = "Mean of daily temperature range"
     index_units = "deg_C"
     unit_after_aggregation = {  # before aggregation -> after aggregation
-        'deg_C': 'deg_C',
-        'K': 'K'
+        "deg_C": "deg_C",
+        "K": "K",
     }
     fixed_threshold = None  # Not used
     required_vars = ["tasmax", "tasmin"]
     frequencies = ["mon", "yr"]
-    backend_callable_name = 'dtr'
+    backend_callable_name = "dtr"
+
 
 @register_index
 class TN10pIndex(QuantileThresholdIndex):
@@ -243,16 +230,14 @@ class TN10pIndex(QuantileThresholdIndex):
     index_aliases = ["tn10p", "TN10P", "tn10pETCCDI"]
     index_long_name = "Percentage of days when daily minimum temperature < 10th percentile of daily minimum temperature during the baseline period"
     index_units = "%"
-    unit_after_aggregation = {
-        'deg_C': "%",
-        'K': "%"
-    }
+    unit_after_aggregation = {"deg_C": "%", "K": "%"}
     required_vars = ["tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "tn10p"
     fixed_threshold = None
     quantile_threshold_index_id = "tn_q10p"
     threshold_is_doy_dependent = True
+
 
 @register_index
 class TN90pIndex(QuantileThresholdIndex):
@@ -264,16 +249,14 @@ class TN90pIndex(QuantileThresholdIndex):
     index_aliases = ["tn90p", "TN90P", "tn90pETCCDI"]
     index_long_name = "Percentage of days when daily minimum temperature > 90th percentile of daily minimum temperature during the baseline period"
     index_units = "%"
-    unit_after_aggregation = {
-        'deg_C': "%",
-        'K': "%"
-    }
+    unit_after_aggregation = {"deg_C": "%", "K": "%"}
     required_vars = ["tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "tn90p"
     fixed_threshold = None
     quantile_threshold_index_id = "tn_q90p"
     threshold_is_doy_dependent = True
+
 
 @register_index
 class TX10pIndex(QuantileThresholdIndex):
@@ -285,16 +268,14 @@ class TX10pIndex(QuantileThresholdIndex):
     index_aliases = ["tx10p", "TX10P", "tx10pETCCDI"]
     index_long_name = "Percentage of days when daily maximum temperature < 10th percentile of daily maximum temperature during the baseline period"
     index_units = "%"
-    unit_after_aggregation = {
-        'deg_C': "%",
-        'K': "%"
-    }
+    unit_after_aggregation = {"deg_C": "%", "K": "%"}
     required_vars = ["tasmax"]
     frequencies = ["yr"]
     backend_callable_name = "tx10p"
     fixed_threshold = None
     quantile_threshold_index_id = "tx_q10p"
     threshold_is_doy_dependent = True
+
 
 @register_index
 class TX90pIndex(QuantileThresholdIndex):
@@ -306,10 +287,7 @@ class TX90pIndex(QuantileThresholdIndex):
     index_aliases = ["tx90p", "TX90P", "tx90pETCCDI"]
     index_long_name = "Percentage of days when daily maximum temperature > 90th percentile of daily maximum temperature during the baseline period"
     index_units = "%"
-    unit_after_aggregation = {
-        'deg_C': "%",
-        'K': "%"
-    }
+    unit_after_aggregation = {"deg_C": "%", "K": "%"}
     required_vars = ["tasmax"]
     frequencies = ["yr"]
     backend_callable_name = "tx90p"
@@ -332,10 +310,7 @@ class WSDIIndex(SpellDurationQuantileThresholdIndex):
     index_aliases = ["wsdi", "WSDI", "wsdiETCCDI"]
     index_long_name = "Warm spell duration index"
     index_units = "days"
-    unit_after_aggregation = {
-        'deg_C': "days",
-        'K': "days"
-    }
+    unit_after_aggregation = {"deg_C": "days", "K": "days"}
     required_vars = ["tasmax"]
     frequencies = ["yr"]
     backend_callable_name = "wsdi"
@@ -359,10 +334,7 @@ class CSDIIndex(SpellDurationQuantileThresholdIndex):
     index_aliases = ["csdi", "CSDI", "csdiETCCDI"]
     index_long_name = "Cold spell duration index"
     index_units = "days"
-    unit_after_aggregation = {
-        'deg_C': "days",
-        'K': "days"
-    }
+    unit_after_aggregation = {"deg_C": "days", "K": "days"}
     required_vars = ["tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "csdi"
