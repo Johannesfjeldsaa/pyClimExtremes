@@ -657,6 +657,7 @@ def compute_indices(
                 )
 
             # Compute index for each threshold value
+            index_fq_compute_time = 0.0
             for threshold_value in thresholds_to_run:
                 compute_timer = timeit.default_timer()
 
@@ -686,20 +687,20 @@ def compute_indices(
                 comp_info = (
                         f"Computing index '{index_class.index_id}' "
                         f"at frequency '{fq}'. "
-                        f"Data units: '{primary_unit}' and "
+                        f"Data units: '{primary_unit}'."
                     )
                 if fixed_threshold_value is not None:
                     compute_kwargs["fixed_threshold"] = fixed_threshold_value
-                    comp_info += f"fixed_threshold = {fixed_threshold_value}."
+                    comp_info += f"\n * fixed_threshold = {fixed_threshold_value}."
 
                 if is_threshold_index:
                     compute_kwargs["threshold"] = threshold_value
-                    comp_info += f"threshold = {threshold_value}."
+                    comp_info += f"\n * threshold = {threshold_value}."
 
                 if is_spell_duration_index:
                     compute_kwargs["spells_can_span_groups"] = spell_span_groups_value
                     comp_info += (
-                        f"spells_can_span_groups = {spell_span_groups_value}."
+                        f"\n * spells_can_span_groups = {spell_span_groups_value}."
                     )
 
                 if is_quantile_threshold_index:
@@ -731,10 +732,10 @@ def compute_indices(
                         random_seed=random_seed,
                     )
                     if threshold_file is not None:
-                        comp_info += f"quantile_threshold_file = {threshold_file}."
+                        comp_info += f"\n * quantile_threshold_file = {threshold_file}."
                     else:
                         comp_info += (
-                            f"quantile_threshold_generated = {threshold_index_id}."
+                            f"\n * quantile_threshold_generated = {threshold_index_id}."
                         )
 
                 try:
@@ -835,7 +836,8 @@ def compute_indices(
         f" - Average units and thresholds resolution time: {avg_units_and_thresholds_time:.2f} secs.\n"
         f" - Average compute time: {avg_compute_time:.2f} secs.\n"
         f"Total time taken: {total_time:.2f} secs.\n"
-        "Detailed timing per index and frequency:\n"
+        "Detailed compute-only timing per index and frequency "
+        "(excludes array loading and grouping overhead):\n"
     )
     for (index_name, fq), duration in index_timing_map.items():
         timing_summary += (
