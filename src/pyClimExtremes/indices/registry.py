@@ -283,6 +283,7 @@ ALL_FREQUENCIES = {}
 UMBRELLA_FREQUENCIES = {}
 SEASON_FREQUENCIES = {}
 MONTH_FREQUENCIES = {}
+SEASON_COMPONENTS = ("djf", "mam", "jja", "son")
 
 def register_compute_frequency(cls):
     """Register a new compute frequency in the global registry.
@@ -346,7 +347,10 @@ def resolve_frequencies(
     if frequencies == "all" or (
         isinstance(frequencies, list) and "all" in frequencies
     ):
-        frequency_list = list(UMBRELLA_FREQUENCIES)
+        frequency_list = [
+            fq for fq in UMBRELLA_FREQUENCIES
+            if fq != "season"
+        ] + list(SEASON_COMPONENTS)
     else:
         frequency_list = []
         if not isinstance(frequencies, list):
@@ -356,8 +360,12 @@ def resolve_frequencies(
             # If "mon" is requested, remove individual months if present
             frequencies = [fq for fq in frequencies if fq not in MONTH_FREQUENCIES]
         if season_in_frequencies:
-            # If "season" is requested, remove individual seasons if present
-            frequencies = [fq for fq in frequencies if fq not in SEASON_FREQUENCIES]
+            # The seasonal umbrella expands to its four components.
+            frequencies = [
+                fq for fq in frequencies
+                if fq != "season" and fq not in SEASON_FREQUENCIES
+            ]
+            frequencies.extend(SEASON_COMPONENTS)
 
         for fq in frequencies:
             if fq not in supported_frequencies:

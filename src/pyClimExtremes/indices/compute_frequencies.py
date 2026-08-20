@@ -57,6 +57,7 @@ class yr(CustomComputeFrequency):
     def group_key_factory(cls):
         return year_group_key_factory
 
+@register_compute_frequency
 class season(CustomComputeFrequency):
     """Seasonal frequency (standard seasons: DJF, MAM, JJA, SON)"""
     name = "season"
@@ -66,12 +67,13 @@ class season(CustomComputeFrequency):
 
 
 # === Specific seasonal and monthly frequencies ===
+@register_compute_frequency
 class djf(CustomComputeFrequency):
     """Winter season (December, January, February)"""
     name = "djf"
     fq_type = "season"
     months = [12, 1, 2]
-    year_offset = -1
+    year_offset = 1
     description = "Winter season (December, January, February)"
 
     @classmethod
@@ -83,6 +85,7 @@ class djf(CustomComputeFrequency):
             return adjusted_years
         return group_key
 
+@register_compute_frequency
 class mam(CustomComputeFrequency):
     """Spring season (March, April, May)"""
     name = "mam"
@@ -94,6 +97,7 @@ class mam(CustomComputeFrequency):
     def group_key_factory(cls):
         return year_group_key_factory
 
+@register_compute_frequency
 class jja(CustomComputeFrequency):
     """Summer season (June, July, August)"""
     name = "jja"
@@ -105,6 +109,7 @@ class jja(CustomComputeFrequency):
     def group_key_factory(cls):
         return year_group_key_factory
 
+@register_compute_frequency
 class son(CustomComputeFrequency):
     """Autumn season (September, October, November)"""
     name = "son"
