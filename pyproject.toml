@@ -35,6 +35,8 @@ dev = [
   "ipykernel",
   "cartopy",
   "nc_time_axis",
+  "xarray",
+  "dask"
 ]
 
 [tool.setuptools.packages.find]

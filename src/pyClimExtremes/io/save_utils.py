@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any, Union
 
 import matplotlib.pyplot as plt
-import xarray as xr
 
 from pyClimExtremes.logging.setup_logging import get_logger
 
@@ -126,50 +125,6 @@ def check_filepath(
     return write
 
 
-def check_variable_overwrite(
-    ds: xr.Dataset, var_name: str, overwrite: bool | str
-) -> bool:
-    """Check if a variable can be saved in an xarray dataset.
-
-    Parameters
-    ----------
-    ds : xr.Dataset
-        The xarray dataset where the variable will be saved.
-    var_name : str
-        The name of the variable to be saved.
-    overwrite : bool or "prompt"
-        - True  → always overwrite
-        - False → never overwrite
-        - "prompt" → ask the user interactively
-
-    Returns
-    -------
-    bool
-        True if the variable can be saved (either it doesn't exist or
-        overwrite is allowed), False if the variable already exists
-        and overwrite is not allowed.
-    """
-
-    # default write to True, if the variable exists, check if we can overwrite
-    write = True
-    if var_name in ds.data_vars:
-        prompt_msg = f"Variable {var_name} already exists in the dataset."
-        positive_msg = (
-            f"Variable {var_name} will be overwritten in the dataset."
-        )
-        negative_msg = (
-            f"Variable {var_name} already exists in the dataset. "
-            f"If you want to overwrite set overwrite to True."
-        )
-        write = overwrite_handler(
-            overwrite,
-            prompt_msg=prompt_msg,
-            positive_msg=positive_msg,
-            negative_msg=negative_msg,
-        )
-    return write
-
-
 def overwrite_handler(
     overwrite: bool | str,
     prompt_msg: str,
@@ -247,33 +202,5 @@ def save_figure(
         fig.savefig(file_path, dpi=300)
         logger.info("Figure saved to %s", file_path)
         plt.close(fig)
-        return True
-    return False
-
-
-def save_xarray_to_netcdf(
-    dataset: xr.Dataset, file_path: Union[str, Path], overwrite: bool | str
-) -> bool:
-    """Save a xarray dataset to NetCDF at a specified file path.
-
-    Parameters
-    ----------
-    dataset : xr.Dataset
-        The xarray dataset to save.
-    file_path : Union[str, Path]
-        The path where the dataset will be saved.
-    overwrite : bool or "prompt"
-        - True  → always overwrite
-        - False → never overwrite
-        - "prompt" → ask the user interactively
-
-    Returns
-    -------
-    bool
-        True if the dataset was saved, False otherwise.
-    """
-    if check_filepath(file_path, overwrite):
-        dataset.to_netcdf(file_path)
-        logger.info("NetCDF dataset saved to %s", file_path)
         return True
     return False
