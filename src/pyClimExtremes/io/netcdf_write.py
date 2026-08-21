@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from netCDF4 import Dataset
+from netCDF4 import Dataset  # type: ignore
 
 from pyClimExtremes.indices.base_index import BaseIndex
 from pyClimExtremes.logging.setup_logging import get_logger
