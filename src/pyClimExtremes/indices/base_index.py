@@ -56,41 +56,43 @@ def validate_data_array(
         valid_keys = INPUT_VAR_ALIASES[required_vars[0]]
         if isinstance(data_array, np.ndarray):
             return data_array
-        elif isinstance(data_array, dict):
-            for key in valid_keys:
-                if key in data_array:
-                    return data_array[key]
 
-            err_msg = (
-                f"Input data_array dict must contain one of the keys: "
-                f"{valid_keys} for variable '{required_vars[0]}'."
-            )
-            logger.error(err_msg, stack_info=True)
-            raise ValueError(err_msg)
+        #  has to be a dict after the type check above
+        for key in valid_keys:
+            if key in data_array:
+                return data_array[key]
+
+        err_msg = (
+            f"Input data_array dict must contain one of the keys: "
+            f"{valid_keys} for variable '{required_vars[0]}'."
+        )
+        logger.error(err_msg, stack_info=True)
+        raise ValueError(err_msg)
+
     else:  # multiple required variables, return dict of arrays
         return_data = {}
-        if isinstance(data_array, dict):
-            for required_var in required_vars:
-                valid_keys = INPUT_VAR_ALIASES[required_var]
-                for key in valid_keys:
-                    if key in data_array:
-                        return_data[required_var] = data_array[key]
-                        break
-                else:
-                    err_msg = (
-                        f"Input data_array dict must contain one of the keys: "
-                        f"{valid_keys} for required variable '{required_var}'."
-                    )
-                    logger.error(err_msg, stack_info=True)
-                    raise ValueError(err_msg)
-            return return_data
-        else:
+        if not isinstance(data_array, dict):
             err_msg = (
                 "When multiple required variables are specified, "
                 "data_array must be a dict of np.ndarrays."
             )
             logger.error(err_msg, stack_info=True)
             raise TypeError(err_msg)
+
+        for required_var in required_vars:
+            valid_keys = INPUT_VAR_ALIASES[required_var]
+            for key in valid_keys:
+                if not key in data_array:
+                    err_msg = (
+                        f"Input data_array dict must contain one of the keys: "
+                        f"{valid_keys} for required variable '{required_var}'."
+                    )
+                    logger.error(err_msg, stack_info=True)
+                    raise ValueError(err_msg)
+                return_data[required_var] = data_array[key]
+                break
+        return return_data
+
 
 
 class BaseIndex:

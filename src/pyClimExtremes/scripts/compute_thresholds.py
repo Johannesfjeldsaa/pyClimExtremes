@@ -40,7 +40,9 @@ def _normalize_percentile_value(raw_value: float | int) -> tuple[float, float]:
 def _resolve_quantile_requests(
     quantiles: dict[str, float | int | list[float] | tuple[float, ...]],
 ) -> list[type[QuantileIndex]]:
-    """Resolve dict-based generic qXXp requests into runtime quantile classes."""
+    """Resolve dict-based generic qXXp requests into runtime quantile
+    classes.
+    """
     quantile_index_list: list[type[QuantileIndex]] = []
     for family_id, values in quantiles.items():
         if isinstance(values, (list, tuple, np.ndarray)):
@@ -306,7 +308,9 @@ def _build_precipitation_batch_key(
     index_class: type[QuantileIndex],
     units: Mapping[str, str],
 ) -> tuple[tuple[str, ...], tuple[int, int], float]:
-    """Build a batch key for precipitation quantiles that can share one compute call."""
+    """Build a batch key for precipitation quantiles that can share one
+    compute call.
+    """
     wet_day_threshold = index_class.get_wet_day_threshold(units["pr"])
     if wet_day_threshold is None or isinstance(wet_day_threshold, dict):
         err_msg = (
@@ -388,18 +392,19 @@ def compute_thresholds(
 ) -> tuple[list[Path], list[Path]]:
     """Compute and write threshold arrays for quantile-based indices.
 
-    Supported quantiles are subclasses of QuantileIndex. For temperature quantiles
-    this computes daily thresholds (day_of_year, lat, lon) using the
-    index baseline period and stores them in NetCDF. For precipitation quantiles
-    this computes a per-grid-point threshold (lat, lon).
+    Supported quantiles are subclasses of QuantileIndex. For temperature
+    quantiles this computes daily thresholds (day_of_year, lat, lon)
+    using the index baseline period and stores them in NetCDF. For
+    precipitation quantiles this computes a per-grid-point threshold
+    (lat, lon).
 
     Parameters
     ----------
     quantiles : dict[str, float | int | list[float] | tuple[float, ...]]
-            Requested quantiles must be provided as a dict whose keys are generic
-            quantile families such as 'tn_qXXp', 'tx_qXXp', or 'pr_qXXp', and whose
-            values are one or more percentile values, e.g.
-            {'tn_qXXp': [10, 50, 90], 'pr_qXXp': [95, 99]}.
+        Requested quantiles must be provided as a dict whose keys are
+        generic quantile families such as 'tn_qXXp', 'tx_qXXp', or
+        'pr_qXXp', and whose values are one or more percentile values,
+        e.g. {'tn_qXXp': [10, 50, 90], 'pr_qXXp': [95, 99]}.
     compute_backend : str
             Compute backend name. Currently expected: 'python'.
     output_dir : Path
@@ -427,8 +432,8 @@ def compute_thresholds(
     backend_kwargs = kwargs.get("backend_kwargs", {})
     if not isinstance(quantiles, dict):
         err_msg = (
-            "compute_thresholds requires dict-based quantile requests, for example "
-            "{'pr_qXXp': [95, 99]} or {'tn_qXXp': [10, 50, 90]}."
+            "compute_thresholds requires dict-based quantile requests, "
+            "for example {'pr_qXXp': [95, 99]} or {'tn_qXXp': [10, 50, 90]}."
         )
         logger.error(err_msg, stack_info=True)
         raise TypeError(err_msg)
@@ -474,12 +479,12 @@ def compute_thresholds(
         metadata_wrapper.close()
 
     if not pending_outputs:
-        checks_time = timeit.default_timer() - start_time_checks
-        thresholds_comp_time = 0.0
+        ch_time = timeit.default_timer() - start_time_checks
+        comp_time = 0.0
         total_time = timeit.default_timer() - start_time_checks
         timing_summary = (
-            f"Time taken for input checks and loading: {checks_time:.2f} secs.\n"
-            f"Time taken for threshold computations: {thresholds_comp_time:.2f} secs.\n"
+            f"Time taken for input checks and loading: {ch_time:.2f} secs.\n"
+            f"Time taken for threshold computations: {comp_time:.2f} secs.\n"
             " - Average get_arrays time: 0.00 secs.\n"
             " - Average get_units time: 0.00 secs.\n"
             " - Average compute time: 0.00 secs.\n"
@@ -487,22 +492,22 @@ def compute_thresholds(
             f"Total time taken: {total_time:.2f} secs.\n"
             "Detailed timing per quantile:\n"
         )
+        n_files_created = len(files_created_previously)
         logger.info(
-            "Threshold computation completed. Total quantiles requested: %d with timing details:\n%sNo new files created.%s",
+            "Threshold computation completed. Total quantiles requested:"
+            "%d with timing details:\n%sNo new files created.%s",
             len(quantile_index_list),
             timing_summary,
-            (
-                f"Files skipped (already existed): {len(files_created_previously)}."
-                if files_created_previously
-                else ""
-            ),
+            f"Files skipped (already existed): {n_files_created}."
+            if files_created_previously
+            else ""
         )
         return new_files, files_created_previously
 
     required_inputs: list[str] = []
     for idx_class, _ in pending_outputs:
         required_inputs.extend(idx_class.required_vars)
-    required_inputs = sorted(list(set(required_inputs)))
+    required_inputs = sorted(set(required_inputs))
 
     input_files_to_use: dict[str, Path] = {}
     for var in required_inputs:
@@ -528,7 +533,7 @@ def compute_thresholds(
     write_elapsed_time: list[float] = []
     arrays_cache: dict[str, np.ndarray] = {}
     units_cache: dict[str, str] = {}
-    thresholds_comp_time = 0.0
+    comp_time = 0.0
 
     try:
         for var in required_inputs:
@@ -659,7 +664,7 @@ def compute_thresholds(
                 )
                 new_files.append(output_path)
 
-        thresholds_comp_time = (
+        comp_time = (
             timeit.default_timer() - start_time_thresholds_comp
         )
 
@@ -691,7 +696,7 @@ def compute_thresholds(
 
     timing_summary = (
         f"Time taken for input checks and loading: {checks_time:.2f} secs.\n"
-        f"Time taken for threshold computations: {thresholds_comp_time:.2f} secs.\n"
+        f"Time taken for threshold computations: {comp_time:.2f} secs.\n"
         f" - Average get_arrays time: {avg_get_arrays_time:.2f} secs.\n"
         f" - Average get_units time: {avg_get_units_time:.2f} secs.\n"
         f" - Average compute time: {avg_compute_time:.2f} secs.\n"
@@ -707,8 +712,8 @@ def compute_thresholds(
 
     summary_msg = (
         "Threshold computation completed. "
-        f"Total quantiles requested: {len(quantile_index_list)} with timing details:\n"
-        f"{timing_summary}"
+        f"Total quantiles requested: {len(quantile_index_list)}"
+        f"with timing details:\n {timing_summary}"
     )
     summary_msg += (
         f"New files created: {len(new_files)}."

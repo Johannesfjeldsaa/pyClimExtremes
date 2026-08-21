@@ -1,5 +1,3 @@
-
-
 from pyClimExtremes.indices.base_index import (
     BaseIndex,
     QuantileThresholdIndex,

@@ -82,7 +82,9 @@ def _combine_season_results(
 def _normalize_quantile_threshold_files(
     quantile_threshold_files,
 ) -> dict[str, Path]:
-    """Normalize saved quantile-threshold files to a mapping by threshold id."""
+    """Normalize saved quantile-threshold files to a mapping
+    by threshold id.
+    """
     if quantile_threshold_files is None:
         return {}
 
@@ -118,7 +120,10 @@ def _load_quantile_threshold_array(path: Path) -> np.ndarray:
     """Load the threshold variable from a saved quantile-threshold NetCDF."""
     with Dataset(path) as ds:
         if "threshold" not in ds.variables:
-            err_msg = f"No 'threshold' variable found in quantile threshold file: {path}"
+            err_msg = (
+                "No 'threshold' variable found in quantile threshold "
+                f"file: {path}"
+            )
             logger.error(err_msg, stack_info=True)
             raise KeyError(err_msg)
         return np.asarray(ds.variables["threshold"][:])
@@ -165,7 +170,9 @@ def _get_or_compute_quantile_threshold_array(
     bootstrap_samples: bool,
     random_seed: int | None,
 ) -> np.ndarray:
-    """Return a quantile-threshold array from cache, file, or in-memory generation."""
+    """Return a quantile-threshold array from cache, file,
+    or in-memory generation.
+    """
     threshold_file = quantile_threshold_files.get(threshold_index_id)
     cache_key: str | Path = (
         threshold_file if threshold_file is not None else threshold_index_id
@@ -240,7 +247,10 @@ def _is_missing_or_unknown_meta(value) -> bool:
 def _validate_meta_value(meta_key: str, value) -> None:
     """Validate metadata values before forwarding them into backend calls."""
     if _is_missing_or_unknown_meta(value):
-        err_msg = f"Metadata key '{meta_key}' is missing or unknown (value={value!r})."
+        err_msg = (
+            f"Metadata key '{meta_key}' is missing or "
+            f"unknown (value={value!r})."
+        )
         logger.error(err_msg, stack_info=True)
         raise ValueError(err_msg)
 
@@ -331,8 +341,8 @@ def compute_indices(
             backend when initializing index classes.
         - 'quantile_threshold_files': saved quantile-threshold NetCDF files
             used by quantile-threshold precipitation indices. This can be a
-            dict like {'pr_q95p': path1, 'pr_q99p': path2} or a list of files whose
-            names follow '<threshold_id>_threshold_*.nc'. If omitted, the
+            dict like {'pr_q95p': path1, 'pr_q99p': path2} or a list of files
+            whose names follow '<threshold_id>_threshold_*.nc'. If omitted, the
             required threshold array is generated in memory and cached for the
             duration of the compute_indices call.
         - 'window_size', 'bootstrap_samples', 'random_seed': optional quantile
@@ -545,8 +555,8 @@ def compute_indices(
             # Validate frequency is supported by this index
             if not frequency_supported_by_index(fq, index_class.frequencies):
                 warn_msg = (
-                    f"Frequency '{fq}' not supported by index '{index_class.index_id}'. "
-                    f"Supported frequencies: "
+                    f"Frequency '{fq}' not supported by index "
+                    f"'{index_class.index_id}'. Supported frequencies: "
                     f"{supported_frequencies_for_index(index_class.frequencies)}. "
                     "Skipping."
                 )
@@ -593,7 +603,8 @@ def compute_indices(
                 if unit is None:
                     err_msg = (
                         f"Input variable '{var}' is missing units; "
-                        f"cannot determine thresholds for index '{index_class.index_id}'."
+                        "cannot determine thresholds for index "
+                        f"'{index_class.index_id}'."
                     )
                     logger.error(err_msg, stack_info=True)
                     raise ValueError(err_msg)
@@ -627,7 +638,8 @@ def compute_indices(
                 )
                 if fixed_threshold_value is None:
                     err_msg = (
-                        f"Could not resolve fixed_threshold for index '{index_class.index_id}' "
+                        "Could not resolve fixed_threshold for index "
+                        f"'{index_class.index_id}' "
                         f"with input unit '{primary_unit}'."
                     )
                     logger.error(err_msg, stack_info=True)
@@ -677,8 +689,9 @@ def compute_indices(
                     )
                     if default_threshold is None:
                         err_msg = (
-                            f"Index '{index_class.index_id}' requires a threshold but "
-                            "neither user-provided nor default thresholds were found."
+                            f"Index '{index_class.index_id}' requires a "
+                            "threshold but neither user-provided nor default "
+                            "thresholds were found."
                         )
                         logger.error(err_msg, stack_info=True)
                         raise ValueError(err_msg)
@@ -688,7 +701,8 @@ def compute_indices(
                         )
                         if resolved_default is None:
                             err_msg = (
-                                f"Could not resolve default_threshold for index '{index_class.index_id}' "
+                                f"Could not resolve default_threshold for "
+                                f"index '{index_class.index_id}' "
                                 f"with input unit '{primary_unit}'."
                             )
                             logger.error(err_msg, stack_info=True)
@@ -801,7 +815,10 @@ def compute_indices(
                     compute_kwargs["spells_can_span_groups"] = (
                         spell_span_groups_value
                     )
-                    comp_info += f"\n * spells_can_span_groups = {spell_span_groups_value}."
+                    comp_info += (
+                        "\n * spells_can_span_groups = "
+                        f"{spell_span_groups_value}."
+                    )
 
                 if is_quantile_threshold_index:
                     threshold_index_id = getattr(
@@ -811,7 +828,8 @@ def compute_indices(
                     )
                     if threshold_index_id is None:
                         err_msg = (
-                            f"Quantile-threshold index '{index_class.index_id}' is missing "
+                            "Quantile-threshold index "
+                            f"'{index_class.index_id}' is missing "
                             "the 'quantile_threshold_index_id' attribute."
                         )
                         logger.error(err_msg, stack_info=True)
@@ -1053,7 +1071,7 @@ def compute_indices(
     summary_msg += (
         f"New files created: {len(new_files)}."
         if new_files
-        else f"No new files created."
+        else "No new files created."
     )
     summary_msg += (
         f"Files skipped (already existed): {len(files_created_previously)}."

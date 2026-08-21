@@ -726,7 +726,9 @@ class PythonBackend:
         group_index: np.ndarray,
         threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily minimum temperature < 10th percentile (TN10p)."""
+        """Percentage of days when daily minimum temperature < 10th
+        percentile (TN10p).
+        """
         exceed_mask = tasmin_data < threshold_array
         n_groups = int(group_index.max()) + 1
         exceed_count = self._aggregate_by_group(
@@ -751,7 +753,9 @@ class PythonBackend:
         group_index: np.ndarray,
         threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily minimum temperature > 90th percentile (TN90p)."""
+        """Percentage of days when daily minimum temperature > 90th
+        percentile (TN90p).
+        """
         exceed_mask = tasmin_data > threshold_array
         n_groups = int(group_index.max()) + 1
         exceed_count = self._aggregate_by_group(
@@ -803,7 +807,9 @@ class PythonBackend:
         group_index: np.ndarray,
         threshold_array: np.ndarray,
     ):
-        """Percentage of days when daily maximum temperature > 90th percentile (TX90p)."""
+        """Percentage of days when daily maximum temperature > 90th
+        percentile (TX90p).
+        """
         exceed_mask = tasmax_data > threshold_array
         n_groups = int(group_index.max()) + 1
         exceed_count = self._aggregate_by_group(
@@ -988,17 +994,19 @@ class PythonBackend:
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
 
-            # To compute the rolling sum over the time dimension (axis 0), we
-            # can take the cumulative sum over the array. Requiring all time steps
-            # to be observed the valid indices are cumsum[window_size - 1 :].
-            # We then subtract the cumsum shifted by window_size to get the rolling
-            # sum. This is equivalent to convolving with a window of ones of size
-            # 5, but more efficient for large arrays.
-            # Alternatively, we could use scipy.signal.convolve, with mode='valid',
+            # To compute the rolling sum over the time dimension
+            # (axis 0), we can take the cumulative sum over the array.
+            # Requiring all time steps to be observed the valid indices
+            # are cumsum[window_size - 1 :]. We then subtract the cumsum
+            # shifted by window_size to get the rolling sum. This is
+            # equivalent to convolving with a window of ones of size
+            # 5, but more efficient for large arrays. Alternatively,
+            # we could use scipy.signal.convolve, with mode='valid',
             # and kernel = np.ones(
             #   (window_size,) + (1,) * (pr_data.ndim - 1),
             #   dtype=pr_data.dtype
-            # ) but the implementation below was faster for test on large arrays.
+            # ) but the implementation below was faster for test on
+            # large arrays.
             cumsum = np.cumsum(pr_data, axis=0)
             rolling_sum = cumsum[window_size - 1 :] - np.concatenate(
                 (
@@ -1216,7 +1224,8 @@ class PythonBackend:
 
         Total precipitation on days with daily precipitation > 95th percentile.
         """
-        # Identify days exceeding threshold (threshold_array is (lat, lon), broadcasts)
+        # Identify days exceeding threshold
+        # (threshold_array is (lat, lon), broadcasts)
         exceed_mask = pr_data > threshold_array
 
         # Sum precipitation on wet days
@@ -1239,7 +1248,8 @@ class PythonBackend:
 
         Total precipitation on days with daily precipitation > 99th percentile.
         """
-        # Identify days exceeding threshold (threshold_array is (lat, lon), broadcasts)
+        # Identify days exceeding threshold
+        # (threshold_array is (lat, lon), broadcasts)
         exceed_mask = pr_data > threshold_array
 
         # Sum precipitation on wet days
@@ -1269,7 +1279,10 @@ class PythonBackend:
         threshold_array : np.ndarray
             Pre-computed 95th percentile threshold from QuantileThresholdIndex.
         """
-        # Compute R95p (sum on wet days; threshold_array is (lat, lon), broadcasts)
+        # Compute R95p (
+        #   sum on wet days;
+        #   threshold_array is (lat, lon), broadcasts
+        # )
         exceed_mask = pr_data > threshold_array
         r95p = self._aggregate_by_group(
             pr_data * exceed_mask, group_index, np.sum
@@ -1312,7 +1325,10 @@ class PythonBackend:
         threshold_array : np.ndarray
             Pre-computed 99th percentile threshold from QuantileThresholdIndex.
         """
-        # Compute R99p (sum on wet days; threshold_array is (lat, lon), broadcasts)
+        # Compute R99p (
+        #   sum on wet days;
+        #   threshold_array is (lat, lon), broadcasts
+        # )
         exceed_mask = pr_data > threshold_array
         r99p = self._aggregate_by_group(
             pr_data * exceed_mask, group_index, np.sum
