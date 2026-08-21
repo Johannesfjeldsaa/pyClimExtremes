@@ -3,8 +3,8 @@ from functools import partial, wraps
 from typing import Any, Callable
 
 import numpy as np
-from netCDF4 import num2date
-from numba import cuda
+from netCDF4 import num2date  # type: ignore
+from numba import cuda  # type: ignore
 
 from pyClimExtremes.compute_backend.backend_registry import register_backend
 from pyClimExtremes.compute_backend.python_backend_helper_methods import (

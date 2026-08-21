@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from netCDF4 import Dataset
+from netCDF4 import Dataset  # type: ignore
 
 from pyClimExtremes.compute_backend import get_compute_backend
 from pyClimExtremes.indices.registry import input_var_str_normalize

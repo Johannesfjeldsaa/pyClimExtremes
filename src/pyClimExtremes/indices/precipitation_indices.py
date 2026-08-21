@@ -1,6 +1,4 @@
-import inspect
 
-import numpy as np
 
 from pyClimExtremes.indices.base_index import (
     BaseIndex,

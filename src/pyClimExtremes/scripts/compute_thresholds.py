@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
-from netCDF4 import Dataset, num2date
+from netCDF4 import Dataset, num2date  # type: ignore
 
 from pyClimExtremes.indices.base_index import QuantileIndex
 from pyClimExtremes.indices.quantile_indices import (

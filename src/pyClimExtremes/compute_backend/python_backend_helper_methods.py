@@ -6,8 +6,8 @@ import math
 from typing import Any
 
 import numpy as np
-from netCDF4 import num2date
-from numba import cuda, njit
+from netCDF4 import num2date  # type: ignore
+from numba import cuda, njit  # type: ignore
 
 from pyClimExtremes.logging.setup_logging import get_logger
 

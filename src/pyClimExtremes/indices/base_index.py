@@ -4,7 +4,7 @@ import inspect
 from typing import Any
 
 import numpy as np
-from netCDF4 import num2date
+from netCDF4 import num2date  # type: ignore
 
 from pyClimExtremes.compute_backend import get_compute_backend
 from pyClimExtremes.indices.registry import INPUT_VAR_ALIASES
