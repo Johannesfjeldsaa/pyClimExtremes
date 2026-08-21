@@ -27,16 +27,17 @@ gpu_support = [
   "cudatoolkit"
 ]
 dev = [
+  "ipykernel",
+  "cartopy",
+  "nc_time_axis",
+  "xarray",
+  "dask",
   "pytest",
   "black",
   "flake8",
   "isort",
   "mypy",
-  "ipykernel",
-  "cartopy",
-  "nc_time_axis",
-  "xarray",
-  "dask"
+  "vulture"
 ]
 
 [tool.setuptools.packages.find]
@@ -77,3 +78,17 @@ disallow_any_generics = true
 check_untyped_defs = true
 no_implicit_optional = true
 show_error_codes = true
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[tool.pixi.pypi-dependencies]
+pyClimExtremes = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+dev = { features = ["dev"], solve-group = "default" }
+gpu-support = { features = ["gpu_support"], solve-group = "default" }
+
+[tool.pixi.tasks]

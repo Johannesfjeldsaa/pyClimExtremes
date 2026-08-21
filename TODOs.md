@@ -24,7 +24,7 @@
 * fix GSL
 * implement more indices
     * sector keywords
-    * https://www.climdex.org/learn/indices/    
+    * https://www.climdex.org/learn/indices/
     * https://climate.copernicus.eu/sectoral-specific-challenges
 * document
     * document for developers
