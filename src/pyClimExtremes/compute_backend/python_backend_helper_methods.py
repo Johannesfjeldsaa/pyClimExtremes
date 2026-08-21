@@ -479,6 +479,36 @@ def _prepare_temperature_quantile_inputs(
         n_lon,
     )
 
+@njit(cache=True, fastmath={"contract": True})
+def _compute_hf8_quantile(col, quantiles, out_row):
+    """
+    Compute Hyndman-Fan type 8 quantiles for a sorted 1D column `col`.
+    Writes result into `out_row[:]` (shape == quantiles.shape[0]).
+    """
+    n = col.shape[0]
+    n_quantiles = quantiles.shape[0]
+
+    # Handle degenerate case
+    if n == 0:
+        for q_idx in range(n_quantiles):
+            out_row[q_idx] = np.nan
+        return
+
+    for q_idx in range(n_quantiles):
+        q = quantiles[q_idx]
+        # HF type 8: h = (n + 1/3)*q + 1/3
+        h = (n + 1.0 / 3.0) * q + 1.0 / 3.0
+
+        if h <= 1.0:
+            out_row[q_idx] = col[0]
+        elif h >= n:
+            out_row[q_idx] = col[n - 1]
+        else:
+            lo_f = np.floor(h)
+            lo = int(lo_f) - 1
+            frac = h - lo_f
+            out_row[q_idx] = col[lo] + frac * (col[lo + 1] - col[lo])
+
 
 @njit(
     cache=True,
@@ -497,7 +527,10 @@ def _temperature_quantiles_loop_cpu(
     half_win = window_size // 2
     n_quantiles = quantiles.shape[0]
     n_base = base_data.shape[0]
-    thresholds = np.full((n_quantiles, days_per_year, n_lat, n_lon), np.nan)
+    thresholds = np.full(
+        (n_quantiles, days_per_year, n_lat, n_lon),
+        np.nan
+    )
 
     for target_doy in range(1, days_per_year + 1):
         # collect indices whose DOY falls in the circular window
@@ -525,20 +558,10 @@ def _temperature_quantiles_loop_cpu(
             for j in range(n_lon):
                 col = window_data[:, i, j].copy()
                 col.sort()
-                n = col.shape[0]
-                for q_idx in range(n_quantiles):
-                    q = quantiles[q_idx]
-                    h = (n + 1.0 / 3.0) * q + 1.0 / 3.0
-                    if h <= 1.0:
-                        thresholds[q_idx, target_doy - 1, i, j] = col[0]
-                    elif h >= n:
-                        thresholds[q_idx, target_doy - 1, i, j] = col[n - 1]
-                    else:
-                        lo = int(np.floor(h)) - 1
-                        frac = h - np.floor(h)
-                        thresholds[q_idx, target_doy - 1, i, j] = col[
-                            lo
-                        ] + frac * (col[lo + 1] - col[lo])
+
+                # write directly into thresholds[:, target_doy - 1, i, j]
+                out_row = thresholds[:, target_doy - 1, i, j]
+                _compute_hf8_quantile(col, quantiles, out_row)
 
     return thresholds
 
