@@ -904,7 +904,7 @@ class PythonBackend:
                 all_dry_in_group & ~has_spell_end, np.nan, result
             )
 
-        # Apply data quality mask (like R's na.mask)
+        # Apply data quality mask
         if mask is not None:
             result = result * mask
             result[mask == 0] = np.nan  # Explicitly set to NA for quality mask
