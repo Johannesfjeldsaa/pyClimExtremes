@@ -4,7 +4,7 @@ import timeit
 from pathlib import Path
 
 import numpy as np
-from netCDF4 import Dataset, num2date
+from netCDF4 import Dataset, num2date  # type: ignore
 
 from pyClimExtremes.indices.base_index import (
     QuantileIndex,
@@ -450,12 +450,13 @@ def compute_indices(
     logger.debug(
         "Required input variables for requested indices: %s", required_inputs
     )
-    input_args = {
+    input_args: dict[str, Path | None] = {
         "tasmax": tasmax,
         "tasmin": tasmin,
         "tas": tas,
         "pr": pr,
     }
+    input_files_to_use = {}
     for var in required_inputs:
         path = input_args.get(var)
         if path is None:
@@ -474,9 +475,7 @@ def compute_indices(
             )
             logger.error(err_msg, stack_info=True)
             raise FileNotFoundError(err_msg)
-    input_files_to_use: dict[str, Path] = {
-        var: input_args[var] for var in required_inputs
-    }
+        input_files_to_use[var] = path
 
     # create data wrappers and extract metadata
     wrappers, meta = prepare_inputs_and_meta(**input_files_to_use)
@@ -920,7 +919,7 @@ def compute_indices(
                     continue
 
                 write_index_netcdf(
-                    index_values,
+                    np.asarray(index_values),
                     index=index_class,
                     metadata=meta_for_file,
                     output_path=output_path,
