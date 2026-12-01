@@ -63,7 +63,7 @@ class PRCPTOTINDEX(BaseIndex):
     index_type = "precipitation"
     index_id = "prcptotETCCDI"
     index_aliases = ["prcptot", "PRCPTOT", "prcptotETCCDI"]
-    index_long_name = "Annual total precipitation in wet days"
+    index_long_name = "Total precipitation in wet days"
     index_units = "mm"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "mm",
@@ -71,7 +71,7 @@ class PRCPTOTINDEX(BaseIndex):
     }
     fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "prcptot"
 
 
@@ -92,7 +92,7 @@ class RnnmmINDEX(ThresholdIndex):
     }
     default_threshold = None  # Must be provided by user
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "rnnmm"
 
 
@@ -105,7 +105,7 @@ class r1mmINDEX(BaseIndex):
     index_type = "precipitation"
     index_id = "r1mmETCCDI"
     index_aliases = ["r1mm", "R1mm", "r1mmETCCDI"]
-    index_long_name = "Annual total wet-day precipitation"
+    index_long_name = "Count of wet days (precipitation >= 1 mm)"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
@@ -113,7 +113,7 @@ class r1mmINDEX(BaseIndex):
     }
     fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "r1mm"
 
 
@@ -126,7 +126,7 @@ class r10mmINDEX(BaseIndex):
     index_type = "precipitation"
     index_id = "r10mmETCCDI"
     index_aliases = ["r10mm", "R10mm", "r10mmETCCDI"]
-    index_long_name = "Annual count of days with heavy precipitation"
+    index_long_name = "Count of days with heavy precipitation (precipitation >= 10 mm)"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
@@ -134,7 +134,7 @@ class r10mmINDEX(BaseIndex):
     }
     fixed_threshold = {"mm d-1": 10.0, "kg m-2 s-1": 10.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "r10mm"
 
 
@@ -147,7 +147,7 @@ class r20mmINDEX(BaseIndex):
     index_type = "precipitation"
     index_id = "r20mmETCCDI"
     index_aliases = ["r20mm", "R20mm", "r20mmETCCDI"]
-    index_long_name = "Annual count of days with very heavy precipitation"
+    index_long_name = "Count of days with very heavy precipitation (precipitation >= 20 mm)"
     index_units = "days"
     unit_after_aggregation = {  # before aggregation -> after aggregation
         "mm d-1": "days",
@@ -155,7 +155,7 @@ class r20mmINDEX(BaseIndex):
     }
     fixed_threshold = {"mm d-1": 20.0, "kg m-2 s-1": 20.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "r20mm"
 
 
@@ -239,7 +239,7 @@ class SDIIINDEX(BaseIndex):
     }
     fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "sdii"
 
 
