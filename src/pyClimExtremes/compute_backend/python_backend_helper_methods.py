@@ -318,7 +318,9 @@ def sum_spell_days_by_group(
                 is_last_timestep | next_group_changes | next_is_false
             )
 
-        if np.any(spell_ends):
+        # Days with group -1 lie outside the requested months; see
+        # max_spell_length_by_group.
+        if current_group >= 0 and np.any(spell_ends):
             qualifying = spell_ends & (current_run >= min_spell_length)
             if np.any(qualifying):
                 result[current_group] += np.where(
