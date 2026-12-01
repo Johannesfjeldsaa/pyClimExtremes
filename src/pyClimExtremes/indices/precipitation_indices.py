@@ -27,7 +27,7 @@ class CDDINDEX(SpellDurationIndex):
     }
     fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]  # sub-annual: spell_convention required
     backend_callable_name = "cdd"
     spells_can_span_groups = True
 
@@ -49,7 +49,7 @@ class CWDINDEX(SpellDurationIndex):
     }
     fixed_threshold = {"mm d-1": 1.0, "kg m-2 s-1": 1.0 / 86400.0}
     required_vars = ["pr"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]  # sub-annual: spell_convention required
     backend_callable_name = "cwd"
     spells_can_span_groups = True
 

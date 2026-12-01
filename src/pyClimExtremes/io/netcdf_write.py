@@ -81,10 +81,15 @@ def build_filename(
                         else:
                             threshold_str = f"{threshold}"
 
-            if should_add_threshold:
-                filename_parts.append(f"{index_id}T{threshold_str}")
-            else:
-                filename_parts.append(index_id)
+            index_part = (
+                f"{index_id}T{threshold_str}"
+                if should_add_threshold
+                else index_id
+            )
+            # explicit spell convention of spell-duration indices
+            if meta.get("spell_convention"):
+                index_part += f"-{meta['spell_convention']}"
+            filename_parts.append(index_part)
         elif key == "compute_fq":
             filename_parts.append(compute_fq)
         else:

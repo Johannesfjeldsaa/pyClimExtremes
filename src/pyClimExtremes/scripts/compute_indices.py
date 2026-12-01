@@ -34,6 +34,55 @@ logger = get_logger(__name__)
 
 _UNKNOWN_META_STRINGS = {"", "unknown", "none", "null", "nan", "na"}
 _SEASON_COMPONENTS = ("djf", "mam", "jja", "son")
+_SPELL_CONVENTIONS = ("overflow", "truncate")
+
+
+def _resolve_spell_convention(spell_convention_arg, index_class) -> str | None:
+    """Return the spell convention requested for this index, or None.
+
+    `spell_convention_arg` is None, one string for all spell indices, or a
+    dict keyed by index ID or alias.
+    """
+    if spell_convention_arg is None:
+        return None
+    if isinstance(spell_convention_arg, str):
+        convention = spell_convention_arg
+    elif isinstance(spell_convention_arg, dict):
+        keys = [index_class.index_id] + list(
+            getattr(index_class, "index_aliases", [])
+        )
+        convention = next(
+            (spell_convention_arg[k] for k in keys if k in spell_convention_arg),
+            None,
+        )
+        if convention is None:
+            return None
+    else:
+        err_msg = (
+            "spell_convention must be a string or a dict, got "
+            f"{type(spell_convention_arg)}."
+        )
+        logger.error(err_msg, stack_info=True)
+        raise ValueError(err_msg)
+    if convention not in _SPELL_CONVENTIONS:
+        err_msg = (
+            f"Unknown spell_convention '{convention}' for "
+            f"'{index_class.index_id}'; expected one of {_SPELL_CONVENTIONS}."
+        )
+        logger.error(err_msg, stack_info=True)
+        raise ValueError(err_msg)
+    return convention
+
+
+def _add_spell_convention_meta(meta_for_file: dict, convention) -> None:
+    """Record an explicit spell convention in the filename and attributes."""
+    if convention is None:
+        return
+    meta_for_file["spell_convention"] = convention
+    meta_for_file["child_global_attrs"] = {
+        **meta_for_file.get("child_global_attrs", {}),
+        "spell_convention": convention,
+    }
 
 
 def _combine_season_results(
@@ -337,6 +386,20 @@ def compute_indices(
             class defaults for spell handling.
             * If an index is not a spell-duration index, the value is ignored.
             * Usage of index aliases as keys is also supported.
+        - 'spell_convention': how spells that cross a period boundary are
+            handled by spell-duration indices (CDD, CWD, ...). Either one
+            string for all spell indices or a dict mapping index IDs (or
+            aliases) to a string:
+            * "overflow": a spell is credited, with its full length, to the
+              period in which it ends (it may start in an earlier period).
+            * "truncate": spells are cut at period boundaries; only days
+              inside the period count.
+            Required for sub-annual frequencies ('mon', 'season', single
+            months or seasons); for 'yr' the class default (or
+            'spells_can_span_groups') is used when not given. When given,
+            the convention is added to the output filename
+            (e.g. 'cddETCCDI-overflow_mon_...') and as the global attribute
+            'spell_convention'.
         - 'backend_kwargs': dict of additional kwargs to pass to the compute
             backend when initializing index classes.
         - 'quantile_threshold_files': saved quantile-threshold NetCDF files
@@ -362,6 +425,7 @@ def compute_indices(
     # Extract threshold, spell options, and backend kwargs from kwargs
     threshold_dict = kwargs.get("threshold", {})
     spells_can_span_groups_dict = kwargs.get("spells_can_span_groups", {})
+    spell_convention_arg = kwargs.get("spell_convention", None)
     backend_kwargs = kwargs.get("backend_kwargs", {})
     window_size = kwargs.get("window_size", 5)
     bootstrap_samples = kwargs.get("bootstrap_samples", False)
@@ -733,6 +797,7 @@ def compute_indices(
             )
 
             spell_span_groups_value = None
+            spell_convention = None
             if is_spell_duration_index:
                 spell_span_groups_value = spells_can_span_groups_dict.get(
                     index_class.index_id,
@@ -747,6 +812,36 @@ def compute_indices(
                         )
                         if spell_span_groups_value is not None:
                             break
+
+                user_span_value = spell_span_groups_value
+                spell_convention = _resolve_spell_convention(
+                    spell_convention_arg, index_class
+                )
+                if spell_convention is None and fq != "yr":
+                    err_msg = (
+                        f"Spell-duration index '{index_class.index_id}' at "
+                        f"frequency '{fq}' requires an explicit "
+                        "spell_convention ('overflow' or 'truncate'), since "
+                        "spells can cross the boundaries of sub-annual "
+                        "periods."
+                    )
+                    logger.error(err_msg, stack_info=True)
+                    raise ValueError(err_msg)
+                if spell_convention is not None:
+                    convention_value = spell_convention == "overflow"
+                    if (
+                        user_span_value is not None
+                        and user_span_value != convention_value
+                    ):
+                        err_msg = (
+                            f"Conflicting spell settings for "
+                            f"'{index_class.index_id}': spell_convention="
+                            f"'{spell_convention}' but "
+                            f"spells_can_span_groups={user_span_value}."
+                        )
+                        logger.error(err_msg, stack_info=True)
+                        raise ValueError(err_msg)
+                    spell_span_groups_value = convention_value
 
                 if spell_span_groups_value is None:
                     spell_span_groups_value = getattr(
@@ -925,6 +1020,7 @@ def compute_indices(
                 if is_threshold_index:
                     meta_for_file["threshold"] = threshold_value
                     meta_for_file["index_class"] = index_class
+                _add_spell_convention_meta(meta_for_file, spell_convention)
 
                 output_filename = build_filename(
                     index_id=index_class.index_id,
@@ -989,6 +1085,7 @@ def compute_indices(
                 if is_threshold_index:
                     meta_for_file["threshold"] = threshold_value
                     meta_for_file["index_class"] = index_class
+                _add_spell_convention_meta(meta_for_file, spell_convention)
 
                 output_filename = build_filename(
                     index_id=index_class.index_id,
