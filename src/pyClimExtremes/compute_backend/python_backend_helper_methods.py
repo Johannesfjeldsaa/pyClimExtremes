@@ -242,7 +242,12 @@ def max_spell_length_by_group(
                 is_last_timestep | next_group_changes | next_is_false
             )
 
-        if np.any(spell_ends):
+        # Days outside the requested months (seasonal/single-month
+        # frequencies) have group -1. They still extend a running spell
+        # (the series is contiguous), but a spell ending on such a day
+        # belongs to no group here. Without this guard, index -1 would
+        # write into the last group.
+        if current_group >= 0 and np.any(spell_ends):
             ended_lengths = np.where(spell_ends, current_run, 0)
             max_spell[current_group] = np.maximum(
                 max_spell[current_group],
