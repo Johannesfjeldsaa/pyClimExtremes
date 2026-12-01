@@ -28,7 +28,7 @@ class FDINDEX(BaseIndex):
     }
     fixed_threshold = {"deg_C": 0.0, "K": 273.15}
     required_vars = ["tasmin"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "fd"
 
 
@@ -48,7 +48,7 @@ class SUINDEX(ThresholdIndex):
     }
     default_threshold = {"deg_C": 25.0, "K": 298.15}
     required_vars = ["tasmax"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "su"
     index_type = "temperature"
 
@@ -70,7 +70,7 @@ class IDINDEX(BaseIndex):
     }
     fixed_threshold = {"deg_C": 0.0, "K": 273.15}
     required_vars = ["tasmax"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "id"
 
 
@@ -91,7 +91,7 @@ class TRINDEX(BaseIndex):
     }
     fixed_threshold = {"deg_C": 20.0, "K": 293.15}
     required_vars = ["tasmin"]
-    frequencies = ["yr"]
+    frequencies = ["mon", "season", "yr"]
     backend_callable_name = "tr"
 
 
