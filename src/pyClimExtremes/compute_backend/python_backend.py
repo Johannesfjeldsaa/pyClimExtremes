@@ -994,27 +994,13 @@ class PythonBackend:
                 logger.error(err_msg, stack_info=True)
                 raise ValueError(err_msg)
 
-            # To compute the rolling sum over the time dimension
-            # (axis 0), we can take the cumulative sum over the array.
-            # Requiring all time steps to be observed the valid indices
-            # are cumsum[window_size - 1 :]. We then subtract the cumsum
-            # shifted by window_size to get the rolling sum. This is
-            # equivalent to convolving with a window of ones of size
-            # 5, but more efficient for large arrays. Alternatively,
-            # we could use scipy.signal.convolve, with mode='valid',
-            # and kernel = np.ones(
-            #   (window_size,) + (1,) * (pr_data.ndim - 1),
-            #   dtype=pr_data.dtype
-            # ) but the implementation below was faster for test on
-            # large arrays.
-            cumsum = np.cumsum(pr_data, axis=0)
-            rolling_sum = cumsum[window_size - 1 :] - np.concatenate(
-                (
-                    np.zeros((1,) + pr_data.shape[1:], dtype=pr_data.dtype),
-                    cumsum[:-window_size],
-                ),
-                axis=0,
-            )
+            # Rolling n-day sum over the time dimension (axis 0), window
+            # ending at day k: sum of the n shifted slices
+            #   RR_k = p[k-n+1] + ... + p[k].
+            n_windows = pr_data.shape[0] - window_size + 1
+            rolling_sum = pr_data[0:n_windows].copy()
+            for shift in range(1, window_size):
+                rolling_sum += pr_data[shift : shift + n_windows]
 
             # the shape of rolling_sum is (time - window_size + 1, lat, lon)
             # therefor we need to adjust group_index accordingly by
