@@ -712,6 +712,13 @@ def compute_indices(
                         thresholds_to_run = [default_threshold]
             else:
                 thresholds_to_run = [None]
+
+            if isinstance(fixed_threshold_value, float):
+                fixed_threshold_value = np.float64(fixed_threshold_value)
+            thresholds_to_run = [
+                np.float64(thr) if isinstance(thr, float) else thr
+                for thr in thresholds_to_run
+            ]
             units_and_thresholds_elapsed_time.append(
                 timeit.default_timer() - units_and_thresholds_timer
             )
