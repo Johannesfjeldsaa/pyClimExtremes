@@ -1020,6 +1020,8 @@ def compute_indices(
                 if is_threshold_index:
                     meta_for_file["threshold"] = threshold_value
                     meta_for_file["index_class"] = index_class
+                    # no T<threshold> suffix for the index's own default
+                    meta_for_file["threshold_is_default"] = not user_thresholds
                 _add_spell_convention_meta(meta_for_file, spell_convention)
 
                 output_filename = build_filename(
@@ -1085,6 +1087,7 @@ def compute_indices(
                 if is_threshold_index:
                     meta_for_file["threshold"] = threshold_value
                     meta_for_file["index_class"] = index_class
+                    meta_for_file["threshold_is_default"] = not user_thresholds
                 _add_spell_convention_meta(meta_for_file, spell_convention)
 
                 output_filename = build_filename(

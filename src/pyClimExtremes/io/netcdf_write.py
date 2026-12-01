@@ -65,7 +65,12 @@ def build_filename(
             # differs from default
             should_add_threshold = False
             threshold_str = ""
-            if "threshold" in meta and "index_class" in meta:
+
+            if (
+                "threshold" in meta
+                and "index_class" in meta
+                and not meta.get("threshold_is_default", False)
+            ):
                 threshold = meta["threshold"]
                 index_class = meta["index_class"]
                 # Check if threshold differs from default_threshold
