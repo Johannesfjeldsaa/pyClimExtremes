@@ -120,6 +120,10 @@ def get_creatable_indices(
         registry = TEMPERATURE_INDEX_REGISTRY
     elif subset == "precipitation":
         registry = PRECIPITATION_INDEX_REGISTRY
+    elif subset == "quantile":
+        registry = QUANTILE_THRESHOLD_INDEX_REGISTRY
+    elif subset == "non-quantile":
+        registry = NON_QUANTILE_THRESHOLD_INDEX_REGISTRY
     else:
         registry = INDEX_REGISTRY
     if print_msg or log_msg:
