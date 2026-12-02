@@ -1089,8 +1089,14 @@ class PythonBackend:
             wet_days.astype(int), group_index, np.sum
         )
 
-        # Avoid division by zero
-        sdii = np.where(num_wet_days > 0, total_precip / num_wet_days, 0)
+        # 0 where there are no wet days; divide only where there are some
+        # (np.where would evaluate the division everywhere and warn)
+        sdii = np.divide(
+            total_precip,
+            num_wet_days,
+            out=np.zeros(np.shape(total_precip), dtype=np.result_type(total_precip, np.float32)),
+            where=num_wet_days > 0,
+        )
         logger.debug(f"Computed SDII with shape {sdii.shape}")
 
         return sdii
