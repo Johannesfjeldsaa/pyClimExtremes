@@ -1,0 +1,757 @@
+---
+title: "compare canesm homemade"
+format:
+  html:
+    code-fold: true
+jupyter: python3
+---
+
+# compare ETCCDI indices from CanEsm
+Here we test the homemade ETCCDI index functions
+
+# Imports and setup
+
+```{python}
+%load_ext autoreload
+%autoreload 2
+
+# ---
+# logging setup
+# ---
+import logging
+from pathlib import Path
+
+from pyClimExtremes.logging.setup_logging import (
+    configure_package_logger as configure_pyclimextremes_logger,
+)
+
+configure_pyclimextremes_logger(
+    level=logging.DEBUG,
+    propagate=True,
+    add_handler=True,
+    fmt='%(name)s - %(levelname)s - %(message)s'
+)
+
+from pyClimExtremes.indices import get_creatable_indices
+from pyClimExtremes.scripts.compute_indices import compute_indices
+
+# ---
+# imports
+# ---
+
+system = 'nird'  # Change this to 'fruh', 'victor', 'nird' or 'ipcc' as needed
+if system == 'fruh':
+    raw_data_path = Path('/home/johannlf/Downloads/raw_input')
+    refdir_path = Path('/home/johannlf/Downloads/ETCCDI_output')
+    savepath = Path('/home/johannlf/Downloads/homemade_output')
+elif system == 'victor':
+    raw_data_path = Path('/scratch/johannlf/')
+    refdir_path = Path('/scratch/johannlf/ETCCDI_output')
+    savepath = Path('/scratch/johannlf/homemade_output')
+elif system == 'nird' or system == 'ipcc':
+    raw_data_path = Path('/nird/datalake/NS9560K/johannef/test_ETCCDI_calc/raw_input')
+    refdir_path = Path('/nird/datalake/NS9560K/johannef/test_ETCCDI_calc/ETCCDI_output')
+    # separate output dir so the earlier benchmarked output is kept
+    savepath = Path('/nird/datalake/NS9560K/johannef/test_ETCCDI_calc/homemade_output_seasonal_fq_spells')
+else:
+    raise ValueError(f"Unknown system: {system}")
+savepath.mkdir(parents=True, exist_ok=True)
+
+# Restrict the run to the indices of Fig. 5 in the AMOC-extremes paper
+# (all ETCCDI indices used there except dtr and r1mm). Set to False to run
+# the full list as before.
+FIG5_ONLY = True
+FIG5_TEMPERATURE = ['fdETCCDI', 'suETCCDI', 'idETCCDI', 'trETCCDI',
+                    'txxETCCDI', 'txnETCCDI', 'tnxETCCDI', 'tnnETCCDI']
+FIG5_PRECIPITATION = ['cddETCCDI', 'cwdETCCDI', 'prcptotETCCDI',
+                      'r10mmETCCDI', 'r20mmETCCDI', 'rx1dayETCCDI',
+                      'rx5dayETCCDI', 'sdiiETCCDI']
+
+
+def summarize_against_reference(index_ids, compute_fqs, new_files, refdir_path):
+    """Numeric summary of homemade - reference, per index and frequency
+    (complements the plots below; NaN patterns must also agree)."""
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+    rows = []
+    for index_id in index_ids:
+        for compute_fq in compute_fqs:
+            hm = [f for f in new_files
+                  if all(s in f.name for s in [index_id, compute_fq, 'historical'])]
+            ref = list(refdir_path.glob(f'{index_id}_{compute_fq}_*historical*.nc'))
+            if len(hm) != 1 or len(ref) != 1:
+                continue
+            r = xr.open_dataset(ref[0], decode_timedelta=False)[index_id].values.astype(float)
+            h = xr.open_dataset(hm[0], decode_timedelta=False)[index_id].values.astype(float)
+            d = h - r
+            rows.append(dict(
+                index_id=index_id, fq=compute_fq,
+                nan_mismatch=int((np.isnan(r) != np.isnan(h)).sum()),
+                max_abs_diff=np.nanmax(np.abs(d)),
+                mean_abs_diff=np.nanmean(np.abs(d)),
+                frac_cells_diff=np.nanmean(np.abs(d) > 1e-3),
+                ref_max=np.nanmax(np.abs(r)),
+            ))
+    df = pd.DataFrame(rows)
+    print(df.to_string(index=False))
+    return df
+```
+
+# Reference data
+
+```{python}
+input_files = list(raw_data_path.glob('*CanESM5*.nc'))
+for file in input_files:
+    print(file.name)
+```
+
+```{python}
+run_process = False
+if not run_process:
+    print("Skipping unit conversion process.")
+else:
+    def convert_K_to_C(ds):
+        for data_var in [var for var in ds.data_vars if 'tas' in var]:
+            if ds[data_var].units == 'K':
+                ds[data_var] = ds[data_var] - 273.15
+                ds[data_var].attrs['units'] = 'deg_C'
+        return ds
+
+    def convert_pr_units(ds):
+        for data_var in [var for var in ds.data_vars if 'pr' in var]:
+            if ds[data_var].units == 'kg m-2 s-1':
+                ds[data_var] = ds[data_var] * 86400  # Convert to mm/day
+                ds[data_var].attrs['units'] = 'mm/day'
+        return ds
+
+    fixed_input_path = Path('/nird/datalake/NS9560K/johannef/test_ETCCDI_calc/fixed_input')
+    if not fixed_input_path.exists():
+        fixed_input_path.mkdir(parents=True, exist_ok=True)
+
+    for indx, file in enumerate(input_files):
+        ds = xr.open_dataset(file)
+        if not any(ds[var].units == 'K' for var in ds.data_vars if 'tas' in var):
+            print(f'{file.name}: No K to C conversion needed.')
+            ds.close()
+            continue  # No conversion needed
+        ds_converted = convert_K_to_C(ds)
+        new_path = fixed_input_path / file.name
+        ds_converted.to_netcdf(new_path)
+        ds.close()
+        ds_converted.close()
+        print(f'{file.name}: Converted K to C and saved to {new_path}')
+
+        input_files[indx] = new_path  # Update the list to point to the fixed files
+    for indx, file in enumerate(input_files):
+        ds = xr.open_dataset(file)
+        if not any(ds[var].units == 'kg m-2 s-1' for var in ds.data_vars if 'pr' in var):
+            print(f'{file.name}: No pr unit conversion needed.')
+            ds.close()
+            continue  # No conversion needed
+        ds_converted = convert_pr_units(ds)
+        new_path = fixed_input_path / file.name
+        ds_converted.to_netcdf(new_path)
+        ds.close()
+        ds_converted.close()
+        print(f'{file.name}: Converted pr units and saved to {new_path}')
+
+        input_files[indx] = new_path  # Update the list to point to the fixed files
+```
+
+# Controlcalculation
+
+## Temperature
+
+```{python}
+index_ids = list(get_creatable_indices(subset="temperature", print_msg=True).keys())
+if FIG5_ONLY:
+    index_ids = [i for i in index_ids if i in FIG5_TEMPERATURE]
+```
+
+```{python}
+kwargs = {
+    'threshold': {
+        'su': [25+273.15, 30+273.15],  # Summer days threshold in K
+    },
+    'baseline_period': (1981, 2010),
+}
+if FIG5_ONLY:
+    # only the ETCCDI definition (25 degC), so one su file is compared
+    kwargs['threshold'].pop('su')
+new_files, skipped_files = compute_indices(
+    indices=FIG5_TEMPERATURE if FIG5_ONLY else [
+        'fdETCCDI', 'suETCCDI', 'idETCCDI',
+        'trETCCDI', 'txxETCCDI',
+        'txnETCCDI', 'tnxETCCDI', 'tnnETCCDI',
+        'dtrETCCDI',
+        # Quantile-threshold indices (thresholds computed in-memory from baseline)
+        'tn10pETCCDI', 'tn90pETCCDI', 'tx10pETCCDI', 'tx90pETCCDI',
+        'wsdiETCCDI', 'csdiETCCDI',
+    ],
+    compute_fq=['mon', 'yr'],
+    compute_backend='python',
+    output_dir=savepath,
+    output_file_template="cmip6",
+    tasmax=Path(raw_data_path / 'tasmax_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc'),
+    tasmin=Path(raw_data_path / 'tasmin_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc'),
+    tas=Path(raw_data_path / 'tas_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc'),
+    pr=None,
+    overwrite=True,
+    **kwargs
+)
+```
+
+```{python}
+import xarray as xr
+import numpy as np
+import matplotlib.pyplot as plt
+import cartopy.crs as ccrs
+```
+
+```{python}
+compute_fqs = ['mon', 'yr']
+for index_id in index_ids:
+    for compute_fq in compute_fqs:
+        index_files_homemade =  [file for file in new_files if all(substring in file.name for substring in [index_id, compute_fq,'historical'])]
+        index_files_ref = list(refdir_path.glob(f'{index_id}_{compute_fq}_*historical*.nc'))
+        if len(index_files_homemade) != 1 or len(index_files_ref) != 1:
+            print(f"Skipping {index_id} at {compute_fq} due to unexpected number of files. Homemade: {len(index_files_homemade)}, ref: {len(index_files_ref)}")
+            print("")
+            continue
+
+        print(f'Checking for {index_id}')
+        homemade_file = index_files_homemade[0]
+        ref_file = index_files_ref[0]
+        ref_ds = xr.open_dataset(ref_file, decode_timedelta=False)
+        homemade_ds = xr.open_dataset(homemade_file, decode_timedelta=False)
+
+        # --- check that the dimensions are equal
+        print(" * Checking dimensions...")
+        for dim in ref_ds.sizes:
+            ref_dim = ref_ds.sizes[dim]
+            homemade_dim = homemade_ds.sizes[dim]
+            print(f"    * Reference dimension {dim}: {ref_dim}")
+            print(f"    * Homemade dimension {dim}: {homemade_dim}")
+            assert ref_ds.sizes[dim] == homemade_ds.sizes[dim], f"Dimension {dim} does not match: {ref_ds.sizes[dim]} != {homemade_ds.sizes[dim]}"
+
+        # --- check that coordinates are equal
+        print(" * Checking coordinates...")
+        for coord in [coord for coord in ref_ds.coords if coord not in ['height']]:
+            ref_coord = ref_ds[coord]
+            homemade_coord = homemade_ds[coord]
+
+            diff = ref_coord.values - homemade_coord.values
+            if diff.dtype == 'float64':
+                diff = np.abs(diff)
+                assert (diff < 1e-5).all(), f"Coordinate {coord} does not match"
+            else:
+                import datetime
+                assert all(val == datetime.timedelta(0) for val in diff), f"Coordinate {coord} does not match"
+            print(f"    * Coordinate {coord} matches.")
+
+        # --- plot
+        fig, axs = plt.subplots(
+            2, 3,
+            figsize=(15, 12),
+            subplot_kw={'projection': ccrs.PlateCarree()}
+        )
+        # Replace bottom row with regular (non-projection) axes for line plots
+        for j in range(3):
+            axs[1, j] = fig.add_subplot(2, 3, 4 + j)
+        homemade_ds[index_id].isel(time=0).plot(ax=axs[0,1])
+        ref_ds[index_id].isel(time=0).plot(ax=axs[0,0])
+        diff = ref_ds[index_id].values - homemade_ds[index_id].values
+        diff_da = xr.DataArray(diff, coords=ref_ds[index_id].coords, dims=ref_ds[index_id].dims)
+        diff_da.isel(time=0).plot(ax=axs[0,2])
+
+        nanmean_diff = np.nanmean(diff, axis=(1, 2))
+        axs[1, 2].plot(nanmean_diff)
+        # find the difference in order of magnitude between diff and ref_ds[index_id]
+        order_of_magnitude_ref = np.floor(np.log10(np.nanmax(np.abs(ref_ds[index_id].values))))
+        order_of_magnitude_nanmeandiff = np.floor(np.log10(np.nanmax(np.abs(nanmean_diff))))
+        magnitude_diff = order_of_magnitude_ref - order_of_magnitude_nanmeandiff
+        axs[1, 2].set_title(f'Mean difference over space\n O(ref)={order_of_magnitude_ref:.0f}, O(mean(diff, axis=(1, 2)))={order_of_magnitude_nanmeandiff:.0f}')
+
+        nanmax_diff = np.nanmax(diff, axis=(1, 2))
+        axs[1, 1].plot(nanmax_diff)
+        # find the difference in order of magnitude between diff and ref_ds[index_id]
+        order_of_magnitude_ref = np.floor(np.log10(np.nanmax(np.abs(ref_ds[index_id].values))))
+        order_of_magnitude_nanmaxdiff = np.floor(np.log10(np.nanmax(np.abs(nanmax_diff))))
+        magnitude_diff = order_of_magnitude_ref - order_of_magnitude_nanmaxdiff
+        axs[1, 1].set_title(f'Max difference over space\n O(ref)={order_of_magnitude_ref:.0f}, O(max(diff, axis=(1, 2)))={order_of_magnitude_nanmaxdiff:.0f}')
+
+        fig.suptitle(f'Index: {index_id}, Frequency: {compute_fq}, Unit: {ref_ds[index_id].units}/{homemade_ds[index_id].units}')
+        axs[0, 0].set_title('Reference')
+        axs[0, 1].set_title('Homemade')
+        axs[0, 2].set_title('Difference (Ref - Homemade)')
+        plt.show()
+        print("")
+```
+
+```{python}
+summary_temperature = summarize_against_reference(index_ids, ['mon', 'yr'], new_files, refdir_path)
+```
+
+## Precipitation
+
+```{python}
+index_ids = get_creatable_indices(subset="precipitation", print_msg=True).keys()
+if FIG5_ONLY:
+    index_ids = [i for i in index_ids if i in FIG5_PRECIPITATION]
+```
+
+```{python}
+kwargs = {
+    'threshold': {
+        'rxndayETCCDI': 2,  # max 48 hour precip (n_days)
+        'rnnmmETCCDI': 30,  # 30 mm precip
+    },
+    'spells_can_span_groups': {
+
+        'cddETCCDI': True,
+        'cwdETCCDI': True,
+    }
+}
+# Spell indices (cdd, cwd) are benchmarked annually with the class default
+# convention (sub-annual spell output needs `spell_convention`; see the
+# spell section at the end); the other indices at 'mon' and 'yr'.
+_pr_indices = (FIG5_PRECIPITATION if FIG5_ONLY
+               else list(get_creatable_indices(subset="precipitation").keys()))
+_spell_ids = ['cddETCCDI', 'cwdETCCDI']
+new_files, skipped_files = [], []
+for _indices, _fqs in [([i for i in _pr_indices if i not in _spell_ids], ['mon', 'yr']),
+                       ([i for i in _pr_indices if i in _spell_ids], ['yr'])]:
+    _new, _skipped = compute_indices(
+        indices=_indices,
+        compute_fq=_fqs,
+        compute_backend='python',
+        output_dir=savepath,
+        output_file_template="cmip6",
+        tasmax=None,
+        tasmin=None,
+        tas=None,
+        pr=Path(raw_data_path / 'pr_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc'),
+        overwrite=True,
+        **kwargs
+    )
+    new_files += _new
+    skipped_files += _skipped
+```
+
+```{python}
+import nc_time_axis
+```
+
+```{python}
+timestep_to_plot = 2
+
+compute_fqs = ['mon', 'yr']
+
+for index_id in index_ids:
+    for compute_fq in compute_fqs:
+        no_ref = False
+        index_files_homemade = [
+            file for file in new_files
+            if all(substring in file.name for substring in [index_id, compute_fq, 'historical'])
+        ]
+        index_files_ref = list(refdir_path.glob(f'{index_id}_{compute_fq}_*historical*.nc'))
+        if len(index_files_ref) != 1:
+            no_ref = True
+            print(
+                f"Skipping {index_id} at {compute_fq} due to unexpected number of files. "
+                f"Homemade: {len(index_files_homemade)}, ref: {len(index_files_ref)}"
+            )
+            print("")
+            continue
+
+        print(f'Checking for {index_id}')
+        homemade_file = index_files_homemade[0]
+        ref_file = index_files_ref[0]
+        ref_ds = xr.open_dataset(ref_file, decode_timedelta=False)
+        homemade_ds = xr.open_dataset(homemade_file, decode_timedelta=False)
+        time_array = ref_ds['time'].values
+
+        # --- check that the dimensions are equal
+        print(" * Checking dimensions...")
+        for dim in ref_ds.sizes:
+            ref_dim = ref_ds.sizes[dim]
+            homemade_dim = homemade_ds.sizes[dim]
+            print(f"    * Reference dimension {dim}: {ref_dim}")
+            print(f"    * Homemade dimension {dim}: {homemade_dim}")
+            assert ref_ds.sizes[dim] == homemade_ds.sizes[dim], f"Dimension {dim} does not match: {ref_ds.sizes[dim]} != {homemade_ds.sizes[dim]}"
+
+        # --- check that coordinates are equal
+        print(" * Checking coordinates...")
+        for coord in [coord for coord in ref_ds.coords if coord not in ['height']]:
+            ref_coord = ref_ds[coord]
+            homemade_coord = homemade_ds[coord]
+
+            diff = ref_coord.values - homemade_coord.values
+            if diff.dtype == 'float64':
+                diff = np.abs(diff)
+                assert (diff < 1e-5).all(), f"Coordinate {coord} does not match"
+            else:
+                import datetime
+                assert all(val == datetime.timedelta(0) for val in diff), f"Coordinate {coord} does not match"
+            print(f"    * Coordinate {coord} matches.")
+
+        # --- plot
+        fig, axs = plt.subplots(
+            2, 3,
+            figsize=(15, 12),
+            subplot_kw={'projection': ccrs.PlateCarree()}
+        )
+        # Replace bottom row with regular (non-projection) axes for line plots
+        for j in range(3):
+            axs[1, j] = fig.add_subplot(2, 3, 4 + j)
+        homemade_ds[index_id].isel(time=timestep_to_plot).plot(ax=axs[0,1])
+        ref_ds[index_id].isel(time=timestep_to_plot).plot(ax=axs[0,0])
+        diff = ref_ds[index_id].values - homemade_ds[index_id].values
+        diff_da = xr.DataArray(diff, coords=ref_ds[index_id].coords, dims=ref_ds[index_id].dims)
+        diff_da.isel(time=timestep_to_plot).plot(ax=axs[0,2])
+        with open(index_id + '_' + compute_fq + '_diff.txt', 'w') as f:
+            for row in diff_da.isel(time=timestep_to_plot).values:
+                f.write(' '.join(f"{val:.2f}" for val in row) + '\n')
+        nanmean_diff = np.nanmean(diff, axis=(1, 2))
+        axs[1, 2].plot(time_array, nanmean_diff)
+        # find the difference in order of magnitude between diff and ref_ds[index_id]
+        order_of_magnitude_ref = np.floor(np.log10(np.nanmax(np.abs(ref_ds[index_id].values))))
+        order_of_magnitude_nanmeandiff = np.floor(np.log10(np.nanmax(np.abs(nanmean_diff))))
+        magnitude_diff = order_of_magnitude_ref - order_of_magnitude_nanmeandiff
+        axs[1, 2].set_title(f'Mean difference over space\n O(ref)={order_of_magnitude_ref:.0f}, O(mean(diff, axis=(1, 2)))={order_of_magnitude_nanmeandiff:.0f}')
+
+        nanmax_diff = np.nanmax(diff, axis=(1, 2))
+        axs[1, 1].plot(time_array, nanmax_diff)
+        # find the difference in order of magnitude between diff and ref_ds[index_id]
+        order_of_magnitude_ref = np.floor(np.log10(np.nanmax(np.abs(ref_ds[index_id].values))))
+        order_of_magnitude_nanmaxdiff = np.floor(np.log10(np.nanmax(np.abs(nanmax_diff))))
+        magnitude_diff = order_of_magnitude_ref - order_of_magnitude_nanmaxdiff
+        axs[1, 1].set_title(f'Max difference over space\n O(ref)={order_of_magnitude_ref:.0f}, O(max(diff, axis=(1, 2)))={order_of_magnitude_nanmaxdiff:.0f}')
+
+        fig.suptitle(f'Index: {index_id}, Frequency: {compute_fq}, Unit: {ref_ds[index_id].units}/{homemade_ds[index_id].units}')
+        axs[0, 0].set_title('Reference')
+        axs[0, 1].set_title('Homemade')
+        axs[0, 2].set_title('Difference (Ref - Homemade)')
+        plt.show()
+        print("")
+```
+
+```{python}
+summary_precipitation = summarize_against_reference(index_ids, ['mon', 'yr'], new_files, refdir_path)
+```
+
+# Seasonal consistency checks
+
+There is no seasonal reference product, but every seasonal value must follow
+exactly from the monthly values, which are compared with the reference
+above. For each Fig. 5 index that supports the frequencies, we compute
+`mon`, `season` and `yr` from the same input and check:
+
+1. **season vs mon**: each season-year rebuilt from its three months with
+   the index's own reduction (max, min or sum; SDII as total wet-day
+   precipitation / number of wet days). DJF of year Y is December Y-1 plus
+   January and February Y.
+2. **yr vs mon**: the same reduction over the twelve months of a year.
+3. **edges**: the combined season file keeps only complete season-years, so
+   the first DJF (no December before the series starts) is dropped.
+
+Windows of rx5day and spells are assigned to the period in which they end,
+in all frequencies, so for rx5day checks 1 and 2 are exact. For the spell
+indices (cdd, cwd) the seasonal value is not a reduction of monthly values
+(it depends on the convention for spells that cross the period boundary),
+so they are listed but not checked here.
+
+```{python}
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+from pyClimExtremes.indices.registry import INDEX_REGISTRY
+
+SEASON_MONTHS = {"djf": [12, 1, 2], "mam": [3, 4, 5],
+                 "jja": [6, 7, 8], "son": [9, 10, 11]}
+REDUCERS = {
+    "txxETCCDI": np.max, "tnxETCCDI": np.max,
+    "rx1dayETCCDI": np.max, "rx5dayETCCDI": np.max,
+    "txnETCCDI": np.min, "tnnETCCDI": np.min,
+    "fdETCCDI": np.sum, "suETCCDI": np.sum, "idETCCDI": np.sum,
+    "trETCCDI": np.sum, "r10mmETCCDI": np.sum, "r20mmETCCDI": np.sum,
+    "prcptotETCCDI": np.sum, "r1mmETCCDI": np.sum,
+}
+SPELL_INDICES = ["cddETCCDI", "cwdETCCDI"]
+SEASON_FQS = ["mon", "season", "yr"]
+season_savepath = savepath / "seasonal_consistency"
+season_savepath.mkdir(parents=True, exist_ok=True)
+
+check_indices = FIG5_TEMPERATURE + FIG5_PRECIPITATION
+if "sdiiETCCDI" in check_indices:
+    check_indices = check_indices + ["r1mmETCCDI"]  # wet-day count for SDII
+
+support = {ix: list(INDEX_REGISTRY[ix].frequencies) for ix in check_indices}
+runnable = [ix for ix in check_indices
+            if ix not in SPELL_INDICES and all(fq in support[ix] for fq in SEASON_FQS)]
+print("frequency support per index:")
+for ix in check_indices:
+    status = "checked" if ix in runnable else (
+        "spell index, checked in the spell section below" if ix in SPELL_INDICES
+        else "not checked (missing: "
+        + ", ".join(fq for fq in SEASON_FQS if fq not in support[ix]) + ")")
+    print(f"  {ix:15s} {sorted(support[ix])}  -> {status}")
+```
+
+```{python}
+season_files = []
+_runnable_temp = [ix for ix in runnable if ix in FIG5_TEMPERATURE]
+_runnable_pr = [ix for ix in runnable if ix not in FIG5_TEMPERATURE]
+if _runnable_temp:
+    new, _ = compute_indices(
+        indices=_runnable_temp, compute_fq=SEASON_FQS, compute_backend="python",
+        output_dir=season_savepath, output_file_template="cmip6",
+        tasmax=raw_data_path / "tasmax_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc",
+        tasmin=raw_data_path / "tasmin_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc",
+        tas=raw_data_path / "tas_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc",
+        pr=None, overwrite=True)
+    season_files += new
+if _runnable_pr:
+    new, _ = compute_indices(
+        indices=_runnable_pr, compute_fq=SEASON_FQS, compute_backend="python",
+        output_dir=season_savepath, output_file_template="cmip6",
+        tasmax=None, tasmin=None, tas=None,
+        pr=raw_data_path / "pr_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc",
+        overwrite=True)
+    season_files += new
+for f in season_files:
+    print(f.name)
+```
+
+```{python}
+import re
+
+
+def _open_index(index_id, fq):
+    # threshold indices may carry a suffix, e.g. suETCCDIT298.15_season_...
+    pattern = re.compile(rf"^{re.escape(index_id)}(T[^_]+)?_{fq}_")
+    files = [f for f in season_files if pattern.match(f.name)]
+    if len(files) != 1:
+        raise FileNotFoundError(f"{index_id} {fq}: {len(files)} files")
+    return xr.open_dataset(
+        files[0], decode_timedelta=False,
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )[index_id]
+
+
+def _monthly_by_year(index_id):
+    """Monthly values as (year, month, lat, lon), NaN where a month is missing."""
+    mon = _open_index(index_id, "mon")
+    years = np.array([t.year for t in mon.time.values])
+    months = np.array([t.month for t in mon.time.values])
+    y0 = years.min()
+    out = np.full((years.max() - y0 + 1, 12) + mon.shape[1:], np.nan)
+    out[years - y0, months - 1] = mon.values.astype(float)
+    return out, y0
+
+
+def _rebuild(mon_ym, y0, year, months, reducer):
+    """Reduce the months of one period; DJF month 12 comes from year-1."""
+    parts = []
+    for m in months:
+        y = year - 1 if (m == 12 and months[0] == 12) else year
+        if not 0 <= y - y0 < mon_ym.shape[0]:
+            return None
+        parts.append(mon_ym[y - y0, m - 1])
+    parts = np.stack(parts)
+    if np.isnan(parts).all(axis=0).any():
+        return None
+    return reducer(parts, axis=0)
+
+
+rows = []
+for index_id in [ix for ix in runnable if ix != "r1mmETCCDI"]:
+    reducer = REDUCERS.get(index_id)
+    is_sdii = index_id == "sdiiETCCDI"
+    if reducer is None and not is_sdii:
+        continue
+    seas = _open_index(index_id, "season")
+    yr = _open_index(index_id, "yr")
+    if is_sdii:
+        tot_ym, y0 = _monthly_by_year("prcptotETCCDI")
+        wet_ym, _ = _monthly_by_year("r1mmETCCDI")
+    else:
+        mon_ym, y0 = _monthly_by_year(index_id)
+
+    def rebuilt(year, months):
+        if is_sdii:
+            tot = _rebuild(tot_ym, y0, year, months, np.sum)
+            wet = _rebuild(wet_ym, y0, year, months, np.sum)
+            return None if tot is None else np.where(wet > 0, tot / np.where(wet > 0, wet, 1), 0.0)
+        return _rebuild(mon_ym, y0, year, months, reducer)
+
+    # 1. season vs mon
+    seas_years = [t.year for t in seas.time.values]
+    d_season = []
+    for i, year in enumerate(seas_years):
+        for j, s in enumerate(seas.season.values):
+            ref = rebuilt(year, SEASON_MONTHS[str(s)])
+            if ref is None:
+                raise ValueError(f"{index_id}: season {s} {year} cannot be rebuilt")
+            d_season.append(np.abs(seas.values[i, j].astype(float) - ref))
+    d_season = np.stack(d_season)
+
+    # 2. yr vs mon
+    d_year = []
+    for i, t in enumerate(yr.time.values):
+        ref = rebuilt(t.year, list(range(1, 13)))
+        if ref is not None:
+            d_year.append(np.abs(yr.values[i].astype(float) - ref))
+    d_year = np.stack(d_year)
+
+    # 3. edges: first season-year must be the first year with a complete DJF
+    first_full_djf = y0 + 1
+    rows.append(dict(
+        index_id=index_id,
+        season_years=f"{seas_years[0]}-{seas_years[-1]} (n={len(seas_years)})",
+        first_djf_dropped=seas_years[0] == first_full_djf,
+        season_vs_mon_max=np.nanmax(d_season),
+        yr_vs_mon_max=np.nanmax(d_year),
+        ref_max=float(np.nanmax(np.abs(yr.values))),
+    ))
+
+season_check = pd.DataFrame(rows)
+print(season_check.to_string(index=False))
+# exact for max/min reductions; sums of float32 values may differ by rounding
+tol = np.where(season_check.index_id.map(lambda i: REDUCERS.get(i) in (np.max, np.min)),
+               0.0, 1e-6 * season_check.ref_max.to_numpy())
+season_check["pass"] = ((season_check.season_vs_mon_max <= tol)
+                        & (season_check.yr_vs_mon_max <= tol)
+                        & season_check.first_djf_dropped)
+print("\nALL SEASONAL CONSISTENCY CHECKS PASSED" if season_check["pass"].all()
+      else "\nSEASONAL CONSISTENCY FAILURES:\n" + season_check[~season_check["pass"]].to_string(index=False))
+```
+
+## Spell indices: conventions and consistency
+
+Sub-annual spell indices need `spell_convention`:
+
+- `"overflow"`: a spell is credited, with its full length, to the period in
+  which it ends.
+- `"truncate"`: spells are cut at the period boundaries.
+
+For the longest-spell indices (cdd, cwd) this gives:
+
+| check | overflow | truncate |
+|---|---|---|
+| yr vs mon | yr = max over the 12 months (exact) | max over months ≤ yr |
+| season vs mon | season = max over its 3 months (exact) | max over its months ≤ season |
+| yr, overflow vs default | identical to the benchmarked annual cdd/cwd | – |
+
+Periods without any spell end (e.g. a month that is dry throughout, under
+`overflow`) are NaN, as in the annual index; maxima use `nanmax`. The exact
+season check on the last season-year also guards against out-of-season days
+(group -1) being credited to the last group. Spell-day-count indices
+(wsdi, csdi; sum check under `overflow`) are annual-only for now.
+
+```{python}
+SPELL_CHECK = ["cddETCCDI", "cwdETCCDI"]
+spell_savepath = savepath / "spell_conventions"
+spell_savepath.mkdir(parents=True, exist_ok=True)
+pr_file = raw_data_path / "pr_day_CanESM5_historical_r1i1p1f1_gn_18500101-20141231.nc"
+
+spell_files = {}
+for convention in ["overflow", "truncate"]:
+    new, _ = compute_indices(
+        indices=SPELL_CHECK, compute_fq=["mon", "season", "yr"],
+        compute_backend="python", output_dir=spell_savepath,
+        output_file_template="cmip6", tasmax=None, tasmin=None, tas=None,
+        pr=pr_file, overwrite=True, spell_convention=convention)
+    spell_files[convention] = new
+    print(convention, [f.name for f in new])
+```
+
+```{python}
+def _open_spell(index_id, convention, fq):
+    files = [f for f in spell_files[convention]
+             if f.name.startswith(f"{index_id}-{convention}_{fq}_")]
+    if len(files) != 1:
+        raise FileNotFoundError(f"{index_id} {convention} {fq}: {len(files)} files")
+    return xr.open_dataset(
+        files[0], decode_timedelta=False,
+        decode_times=xr.coders.CFDatetimeCoder(use_cftime=True),
+    )[index_id]
+
+
+def _monthly_spell(index_id, convention):
+    mon = _open_spell(index_id, convention, "mon")
+    years = np.array([t.year for t in mon.time.values])
+    months = np.array([t.month for t in mon.time.values])
+    y0 = years.min()
+    out = np.full((years.max() - y0 + 1, 12) + mon.shape[1:], np.nan)
+    out[years - y0, months - 1] = mon.values.astype(float)
+    return out, y0
+
+
+def _nanmax_months(mon_ym, y0, year, months):
+    parts = []
+    for m in months:
+        y = year - 1 if (m == 12 and months[0] == 12) else year
+        parts.append(mon_ym[y - y0, m - 1])
+    parts = np.stack(parts)
+    with np.errstate(invalid="ignore"):
+        return np.where(np.isnan(parts).all(0), np.nan, np.nanmax(parts, axis=0))
+
+
+def _compare(actual, expected, relation):
+    """max violation of `relation` (NaN where both NaN is fine)."""
+    both_nan = np.isnan(actual) & np.isnan(expected)
+    nan_mismatch = int((np.isnan(actual) != np.isnan(expected)).sum())
+    if relation == "==":
+        viol = np.abs(actual - expected)
+    else:  # actual >= expected
+        viol = expected - actual
+    viol = np.where(both_nan, 0.0, viol)
+    return float(np.nanmax(viol)), nan_mismatch
+
+
+spell_rows = []
+for index_id in SPELL_CHECK:
+    default_yr = xr.open_dataset(
+        [f for f in season_savepath.parent.glob(f"{index_id}_yr_*historical*.nc")][0],
+        decode_timedelta=False)[index_id].values.astype(float)
+    for convention in ["overflow", "truncate"]:
+        relation = "==" if convention == "overflow" else ">="
+        mon_ym, y0 = _monthly_spell(index_id, convention)
+        yr = _open_spell(index_id, convention, "yr")
+        seas = _open_spell(index_id, convention, "season")
+
+        yr_viol, yr_nan = 0.0, 0
+        for i, t in enumerate(yr.time.values):
+            v, n = _compare(yr.values[i].astype(float),
+                            _nanmax_months(mon_ym, y0, t.year, list(range(1, 13))), relation)
+            yr_viol, yr_nan = max(yr_viol, v), yr_nan + n
+
+        s_viol, s_nan = 0.0, 0
+        for i, t in enumerate(seas.time.values):
+            for j, s in enumerate(seas.season.values):
+                v, n = _compare(seas.values[i, j].astype(float),
+                                _nanmax_months(mon_ym, y0, t.year, SEASON_MONTHS[str(s)]), relation)
+                s_viol, s_nan = max(s_viol, v), s_nan + n
+
+        row = dict(index_id=index_id, convention=convention,
+                   relation=f"period {relation} max(months)",
+                   yr_vs_mon_violation=yr_viol, yr_nan_mismatch=yr_nan,
+                   season_vs_mon_violation=s_viol, season_nan_mismatch=s_nan)
+        if convention == "overflow":
+            d = yr.values.astype(float) - default_yr
+            row["yr_vs_default_maxdiff"] = float(np.nanmax(np.abs(d)))
+        spell_rows.append(row)
+
+spell_check = pd.DataFrame(spell_rows)
+print(spell_check.to_string(index=False))
+spell_check["pass"] = (
+    (spell_check.yr_vs_mon_violation <= 0) & (spell_check.season_vs_mon_violation <= 0)
+    & (spell_check.yr_nan_mismatch == 0) & (spell_check.season_nan_mismatch == 0)
+    & spell_check.get("yr_vs_default_maxdiff", pd.Series(0, index=spell_check.index)).fillna(0).eq(0)
+)
+print("\nALL SPELL CONSISTENCY CHECKS PASSED" if spell_check["pass"].all()
+      else "\nSPELL CONSISTENCY FAILURES:\n" + spell_check[~spell_check["pass"]].to_string(index=False))
+```

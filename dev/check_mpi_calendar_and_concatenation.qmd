@@ -1,0 +1,289 @@
+---
+title: "Seasonal frequencies: Gregorian calendar and experiment concatenation (MPI-ESM1-2-LR)"
+format:
+  html:
+    code-fold: true
+jupyter: python3
+---
+
+Two checks before producing seasonal ETCCDI indices for the AMOC-extremes
+paper (Fig. 5 indices), complementing `compare_canesm_homemade.qmd`
+(CanESM5, 365-day calendar, benchmarked against the official product):
+
+1. **Gregorian calendar.** MPI-ESM1-2-LR uses `proleptic_gregorian` (leap
+   days). Rerun the monthly/seasonal/annual consistency checks and the spell
+   checks on MPI daily data (esm-hist + esm-ssp119, r1i1p1f1, 1990-2034), and
+   check that leap days are counted (366-day years).
+2. **Concatenating experiments.** Indices computed from esm-hist and
+   esm-ssp119 separately vs from one concatenated series. Away from the
+   2014/2015 boundary the two must be identical; at the boundary the
+   separate computation loses DJF 2015, the 5-day windows ending 1-4 January
+   2015, and spells crossing 31 December 2014.
+
+Inputs are joined with `ncrcat` (identical time units and calendar) into
+`/scratch/johannef/tmp/conf_tests/inputs`.
+
+# Setup
+
+```{python}
+import re
+import subprocess
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+from pyClimExtremes.scripts.compute_indices import compute_indices
+
+ROOT = Path("/scratch/johannef/tmp/conf_tests")
+INPUTS = ROOT / "inputs"
+INPUTS.mkdir(parents=True, exist_ok=True)
+HIST = Path("/nird/datalake/NS16002B/ESGF/CMIP6/CMIP/MPI-M/MPI-ESM1-2-LR/esm-hist/r1i1p1f1/day")
+SSP = Path("/nird/datalake/NS9560K/ESGF/MPI-Edriven-LE/C4MIP/MPI-M/MPI-ESM1-2-LR/esm-ssp119/r1i1p1f1/day")
+HIST_FILES = ["19900101-20091231", "20100101-20141231"]
+SSP_FILES = ["20150101-20341231"]
+VARS = ["pr", "tasmax", "tasmin"]
+
+FIG5_TEMPERATURE = ['fdETCCDI', 'suETCCDI', 'idETCCDI', 'trETCCDI',
+                    'txxETCCDI', 'txnETCCDI', 'tnxETCCDI', 'tnnETCCDI']
+FIG5_PRECIP_NONSPELL = ['prcptotETCCDI', 'r10mmETCCDI', 'r20mmETCCDI',
+                        'rx1dayETCCDI', 'rx5dayETCCDI', 'sdiiETCCDI', 'r1mmETCCDI']
+SPELL = ['cddETCCDI', 'cwdETCCDI']
+FQS = ["mon", "season", "yr"]
+SEASON_MONTHS = {"djf": [12, 1, 2], "mam": [3, 4, 5], "jja": [6, 7, 8], "son": [9, 10, 11]}
+REDUCERS = {
+    "txxETCCDI": np.max, "tnxETCCDI": np.max, "rx1dayETCCDI": np.max,
+    "rx5dayETCCDI": np.max, "txnETCCDI": np.min, "tnnETCCDI": np.min,
+    "fdETCCDI": np.sum, "suETCCDI": np.sum, "idETCCDI": np.sum, "trETCCDI": np.sum,
+    "r10mmETCCDI": np.sum, "r20mmETCCDI": np.sum, "prcptotETCCDI": np.sum,
+    "r1mmETCCDI": np.sum,
+}
+TIME_CODER = xr.coders.CFDatetimeCoder(use_cftime=True)
+
+
+def ncrcat(var, parts, out):
+    if out.exists():
+        return out
+    files = []
+    for root, exp, spans in parts:
+        files += [root / var / "gn" / "latest" /
+                  f"{var}_day_MPI-ESM1-2-LR_{exp}_r1i1p1f1_gn_{s}.nc" for s in spans]
+    subprocess.run(["ncrcat", "-O", "-h", *map(str, files), str(out)], check=True)
+    return out
+
+
+inputs = {}
+for var in VARS:
+    inputs[("hist", var)] = ncrcat(var, [(HIST, "esm-hist", HIST_FILES)],
+                                   INPUTS / f"{var}_hist_1990-2014.nc")
+    inputs[("ssp", var)] = ncrcat(var, [(SSP, "esm-ssp119", SSP_FILES)],
+                                  INPUTS / f"{var}_ssp119_2015-2034.nc")
+    inputs[("concat", var)] = ncrcat(var, [(HIST, "esm-hist", HIST_FILES),
+                                           (SSP, "esm-ssp119", SSP_FILES)],
+                                     INPUTS / f"{var}_hist-ssp119_1990-2034.nc")
+for k, v in inputs.items():
+    with xr.open_dataset(v, decode_times=TIME_CODER) as ds:
+        t = ds.time.values
+        print(f"{k[0]:6s} {k[1]:6s} {t[0]} -> {t[-1]}  n={t.size}  calendar={t[0].calendar}")
+```
+
+```{python}
+def run(series, indices, fqs, out_name, **kw):
+    out = ROOT / "out" / out_name
+    new, _ = compute_indices(
+        indices=indices, compute_fq=fqs, compute_backend="python",
+        output_dir=out, output_file_template="cmip6",
+        tasmax=inputs[(series, "tasmax")], tasmin=inputs[(series, "tasmin")],
+        tas=None, pr=inputs[(series, "pr")], overwrite=True, **kw)
+    return new
+
+
+files = {}
+# test 1: everything on the concatenated (Gregorian) series
+files["concat"] = run("concat", FIG5_TEMPERATURE + FIG5_PRECIP_NONSPELL, FQS, "concat")
+for conv in ["overflow", "truncate"]:
+    files[f"concat_{conv}"] = run("concat", SPELL, FQS, f"concat_{conv}",
+                                  spell_convention=conv)
+# test 2: separate experiments, indices sensitive to the boundary + controls
+BOUNDARY = ["rx5dayETCCDI", "rx1dayETCCDI", "fdETCCDI", "txxETCCDI", "r10mmETCCDI"]
+for series in ["hist", "ssp"]:
+    files[series] = run(series, BOUNDARY, FQS, series)
+    files[f"{series}_overflow"] = run(series, SPELL, FQS, f"{series}_overflow",
+                                      spell_convention="overflow")
+print({k: len(v) for k, v in files.items()})
+```
+
+# Helpers
+
+```{python}
+def open_index(key, index_id, fq, convention=None):
+    tag = f"-{convention}" if convention else r"(T[^_]+)?"
+    pat = re.compile(rf"^{re.escape(index_id)}{tag}_{fq}_")
+    hits = [f for f in files[key] if pat.match(f.name)]
+    if len(hits) != 1:
+        raise FileNotFoundError(f"{key} {index_id} {fq}: {len(hits)} files")
+    return xr.open_dataset(hits[0], decode_timedelta=False, decode_times=TIME_CODER)[index_id]
+
+
+def monthly_by_year(key, index_id, convention=None):
+    mon = open_index(key, index_id, "mon", convention)
+    yrs = np.array([t.year for t in mon.time.values])
+    mos = np.array([t.month for t in mon.time.values])
+    y0 = yrs.min()
+    out = np.full((yrs.max() - y0 + 1, 12) + mon.shape[1:], np.nan)
+    out[yrs - y0, mos - 1] = mon.values.astype(float)
+    return out, y0
+
+
+def months_of(mon_ym, y0, year, months):
+    parts = []
+    for m in months:
+        y = year - 1 if (m == 12 and months[0] == 12) else year
+        if not 0 <= y - y0 < mon_ym.shape[0]:
+            return None
+        parts.append(mon_ym[y - y0, m - 1])
+    return np.stack(parts)
+
+
+def reduce(parts, reducer, nan_ok=False):
+    if not nan_ok:
+        return reducer(parts, axis=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        return np.where(np.isnan(parts).all(0), np.nan, np.nanmax(parts, axis=0))
+```
+
+# Test 1: Gregorian calendar
+
+```{python}
+rows = []
+for index_id in FIG5_TEMPERATURE + FIG5_PRECIP_NONSPELL:
+    if index_id == "r1mmETCCDI":
+        continue
+    is_sdii = index_id == "sdiiETCCDI"
+    seas, yr = open_index("concat", index_id, "season"), open_index("concat", index_id, "yr")
+    if is_sdii:
+        tot, y0 = monthly_by_year("concat", "prcptotETCCDI")
+        wet, _ = monthly_by_year("concat", "r1mmETCCDI")
+    else:
+        mon_ym, y0 = monthly_by_year("concat", index_id)
+
+    def rebuilt(year, months):
+        if is_sdii:
+            t, w = months_of(tot, y0, year, months), months_of(wet, y0, year, months)
+            if t is None:
+                return None
+            t, w = t.sum(0), w.sum(0)
+            return np.where(w > 0, t / np.where(w > 0, w, 1), 0.0)
+        p = months_of(mon_ym, y0, year, months)
+        return None if p is None else reduce(p, REDUCERS[index_id])
+
+    ds_ = [np.abs(seas.values[i, j] - rebuilt(t.year, SEASON_MONTHS[str(s)]))
+           for i, t in enumerate(seas.time.values) for j, s in enumerate(seas.season.values)]
+    dy_ = [np.abs(yr.values[i] - rebuilt(t.year, list(range(1, 13))))
+           for i, t in enumerate(yr.time.values)]
+    sy = [t.year for t in seas.time.values]
+    rows.append(dict(index_id=index_id, season_years=f"{sy[0]}-{sy[-1]} (n={len(sy)})",
+                     season_vs_mon_max=float(np.nanmax(ds_)), yr_vs_mon_max=float(np.nanmax(dy_)),
+                     ref_max=float(np.nanmax(np.abs(yr.values)))))
+t1 = pd.DataFrame(rows)
+tol = np.where(t1.index_id.map(lambda i: REDUCERS.get(i) in (np.max, np.min)), 0.0, 1e-6 * t1.ref_max)
+t1["pass"] = (t1.season_vs_mon_max <= tol) & (t1.yr_vs_mon_max <= tol)
+print(t1.to_string(index=False))
+
+# leap days: frost days in leap years can reach 366 (Antarctic interior),
+# and February in leap years can have 29 frost days
+fd_yr = open_index("concat", "fdETCCDI", "yr")
+fd_mon = open_index("concat", "fdETCCDI", "mon")
+leap = [t.year for t in fd_yr.time.values if t.year % 4 == 0 and (t.year % 100 or t.year % 400 == 0)]
+max_leap = max(float(fd_yr.sel(time=fd_yr.time.dt.year == y).max()) for y in leap)
+max_nonleap = max(float(fd_yr.sel(time=fd_yr.time.dt.year == y).max())
+                  for y in [t.year for t in fd_yr.time.values] if y not in leap)
+feb = fd_mon.sel(time=fd_mon.time.dt.month == 2)
+feb_leap_max = float(feb.sel(time=feb.time.dt.year.isin(leap)).max())
+feb_nonleap_max = float(feb.sel(time=~feb.time.dt.year.isin(leap)).max())
+print(f"\nfd yr max: leap years {max_leap:.0f}, other years {max_nonleap:.0f}; "
+      f"fd Feb max: leap {feb_leap_max:.0f}, other {feb_nonleap_max:.0f}")
+leap_ok = max_leap == 366 and max_nonleap == 365 and feb_leap_max == 29 and feb_nonleap_max == 28
+
+# spell indices
+srows = []
+for index_id in SPELL:
+    for conv in ["overflow", "truncate"]:
+        key = f"concat_{conv}"
+        mon_ym, y0 = monthly_by_year(key, index_id, conv)
+        yr, seas = open_index(key, index_id, "yr", conv), open_index(key, index_id, "season", conv)
+        viol = []
+        for vals, year, months in (
+                [(yr.values[i], t.year, list(range(1, 13))) for i, t in enumerate(yr.time.values)]
+                + [(seas.values[i, j], t.year, SEASON_MONTHS[str(s)])
+                   for i, t in enumerate(seas.time.values) for j, s in enumerate(seas.season.values)]):
+            exp = reduce(months_of(mon_ym, y0, year, months), np.nanmax, nan_ok=True)
+            both = np.isnan(vals) & np.isnan(exp)
+            v = np.abs(vals - exp) if conv == "overflow" else exp - vals
+            viol.append(np.where(both, 0.0, v))
+        viol = np.stack(viol)
+        srows.append(dict(index_id=index_id, convention=conv,
+                          max_violation=float(np.nanmax(viol)),
+                          nan_mismatch=int(np.isnan(viol).sum())))
+t1s = pd.DataFrame(srows)
+t1s["pass"] = (t1s.max_violation <= 0) & (t1s.nan_mismatch == 0)
+print(t1s.to_string(index=False))
+TEST1_PASSED = bool(t1["pass"].all() and t1s["pass"].all() and leap_ok)
+print("\nTEST 1 (Gregorian calendar):", "PASSED" if TEST1_PASSED else "FAILED")
+```
+
+# Test 2: separate vs concatenated experiments
+
+For each index and frequency, compare the separate runs (esm-hist
+1990-2014, esm-ssp119 2015-2034) with the concatenated run on their common
+time steps, and list where they differ.
+
+```{python}
+def compare(index_id, fq, convention=None):
+    conc = open_index(f"concat_{convention}" if convention else "concat", index_id, fq, convention)
+    out = []
+    for part in ["hist", "ssp"]:
+        sep = open_index(f"{part}_{convention}" if convention else part, index_id, fq, convention)
+        common = np.intersect1d([str(t) for t in sep.time.values], [str(t) for t in conc.time.values])
+        sel_c = conc.isel(time=[i for i, t in enumerate(conc.time.values) if str(t) in common])
+        sel_s = sep.isel(time=[i for i, t in enumerate(sep.time.values) if str(t) in common])
+        d = np.abs(sel_c.values.astype(float) - sel_s.values.astype(float))
+        both_nan = np.isnan(sel_c.values) & np.isnan(sel_s.values)
+        d = np.where(both_nan, 0.0, np.where(np.isnan(d), np.inf, d))
+        per_t = d.reshape(d.shape[0], -1).max(axis=1)
+        if d.ndim == 4:  # combined season file: (time, season, lat, lon)
+            per_t = d.reshape(d.shape[0], d.shape[1], -1).max(axis=2)
+            diff_at = [f"{sel_c.time.values[i].year}-{s}" for i in range(d.shape[0])
+                       for j, s in enumerate(sel_c.season.values) if per_t[i, j] > 0]
+        else:
+            diff_at = [f"{t.year}-{t.month:02d}" if fq == "mon" else str(t.year)
+                       for t, v in zip(sel_c.time.values, per_t) if v > 0]
+        missing = sorted(set(str(t) for t in conc.time.values) - set(str(t) for t in sep.time.values))
+        out.append(dict(index_id=index_id + (f"-{convention}" if convention else ""), fq=fq,
+                        part=part, n_common=len(common), n_differing=len(diff_at),
+                        differs_at=", ".join(diff_at[:6]),
+                        cells_differing=int((d > 0).sum()), max_diff=float(d[np.isfinite(d)].max()) if np.isfinite(d).any() else np.inf))
+    return out
+
+
+rows2 = []
+for index_id in BOUNDARY:
+    for fq in FQS:
+        rows2 += compare(index_id, fq)
+for index_id in SPELL:
+    for fq in FQS:
+        rows2 += compare(index_id, fq, "overflow")
+t2 = pd.DataFrame(rows2)
+pd.set_option("display.width", 250)
+print(t2.to_string(index=False))
+
+# DJF 2015 only exists in the concatenated run
+djf = open_index("concat", "rx5dayETCCDI", "season")
+has_djf2015 = any(t.year == 2015 for t in djf.time.values)
+ssp_djf = open_index("ssp", "rx5dayETCCDI", "season")
+print(f"\nDJF 2015 in concatenated season file: {has_djf2015}; "
+      f"first season-year of the separate esm-ssp119 run: {ssp_djf.time.values[0].year}")
+```
