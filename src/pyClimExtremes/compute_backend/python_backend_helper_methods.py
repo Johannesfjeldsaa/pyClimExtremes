@@ -3,6 +3,7 @@
 # ==================================================================== #
 
 import math
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
@@ -18,168 +19,160 @@ logger = get_logger(__name__)
 # ==================================================================== #
 
 
-def _count_consecutive_days(
-    bool_array: np.ndarray,
-    group_index: np.ndarray | None = None,
-    spells_can_span_groups: bool = False,
-) -> np.ndarray:
-    """
-    Count consecutive True values across time dimension.
-
-    Parameters:
-    -----------
-    bool_array : np.ndarray
-        Boolean array with shape (time, ...)
-    group_index : np.ndarray | None, default None
-        Optional array mapping each time index to a group. If None,
-        no group boundary handling is applied.
-    spells_can_span_groups : bool, default False
-        If False, reset counters at group boundaries. Has no effect
-        when group_index is None.
-
-    Returns:
-    --------
-    cumulative : np.ndarray
-        Array of cumulative counts with same shape as bool_array.
-    """
-    cumulative = np.zeros_like(bool_array, dtype=np.int32)
-    current_run = np.zeros(bool_array.shape[1:], dtype=np.int32)
-
-    for t in range(bool_array.shape[0]):
-        is_event = bool_array[t]
-
-        # Check for group boundary (skip first timestep)
-        if t > 0 and group_index is not None and not spells_can_span_groups:
-            group_changed = group_index[t] != group_index[t - 1]
-            # Broadcast group_changed to match spatial dims if needed
-            if group_changed.ndim == 0:  # scalar
-                current_run = np.where(group_changed, 0, current_run)
-            elif group_changed.shape != current_run.shape:
-                # Broadcast to spatial dimensions
-                if current_run.ndim == 2:  # (spatial_x, spatial_y)
-                    current_run = np.where(
-                        group_changed[..., np.newaxis], 0, current_run
-                    )
-                else:
-                    current_run = np.where(group_changed, 0, current_run)
-            else:
-                current_run = np.where(group_changed, 0, current_run)
-
-        # Update run length
-        current_run = (current_run + 1) * is_event
-        cumulative[t] = current_run
-
-    return cumulative
-
-
 def _first_run_start(
-    cumulative_runs: np.ndarray,
-    start_date_idx: int,
-    end_date_idx: int,
+    mask: np.ndarray,
     min_run_length: int = 6,
 ) -> np.ndarray:
-    """
-    Find the start index of the first run with length >= min_run_length
-    in cumulative_runs[start_date_idx:end_date_idx].
+    """Find the first day of the first run of at least `min_run_length`
+    consecutive True values along the time axis of `mask`.
+
+    Runs are counted only within `mask`, i.e. a run that started before
+    the first time step of `mask` is not continued.
 
     Parameters
     ----------
-    cumulative_runs : np.ndarray
-        Shape (time, lat, lon) or (time, ...) — cumulative run lengths
-    start_date_idx : int
-        Start index in time dimension
-    end_date_idx : int
-        End index in time dimension (exclusive)
+    mask : np.ndarray
+        Boolean array with shape (time, ...).
     min_run_length : int, optional
-        Minimum run length to search for, by default 6
+        Minimum run length to search for, by default 6.
 
     Returns
     -------
     np.ndarray
-        Shape (...) — indices of first run start, or -1 if not found
+        Integer array with shape (...) holding the index (relative to
+        the start of `mask`) of the first day of the first qualifying run,
+        or -1 where no such run exists.
     """
-    if start_date_idx >= end_date_idx:
-        return np.full(cumulative_runs.shape[1:], -1, dtype=int)
+    current_run = np.zeros(mask.shape[1:], dtype=np.int32)
+    first_start = np.full(mask.shape[1:], -1, dtype=np.int64)
 
-    window = (
-        cumulative_runs[start_date_idx + 1 : end_date_idx + 1]
-        >= min_run_length
-    )
-    has_run = np.any(window, axis=0)
-    first_end_rel = np.argmax(window, axis=0)
-    first_end = (start_date_idx + 1) + first_end_rel
-    first_start = first_end - (min_run_length - 1)
-    return np.where(has_run, first_start, -1)
+    for t in range(mask.shape[0]):
+        current_run = np.where(mask[t], current_run + 1, 0)
+        newly_found = (current_run == min_run_length) & (first_start < 0)
+        if np.any(newly_found):
+            first_start = np.where(
+                newly_found, t - min_run_length + 1, first_start
+            )
+
+    return first_start
+
+
+def complete_groups(
+    dates,
+    group_index: np.ndarray,
+    first_month: int,
+    last_month: int,
+) -> np.ndarray:
+    """Flag groups that cover whole months from `first_month` to
+    `last_month`.
+
+    A group is complete when its first day is day 1 of `first_month` and
+    its last day is the last day of `last_month` (the following day lies
+    in another month, which handles every calendar). Gaps inside a group
+    are not checked.
+
+    Parameters
+    ----------
+    dates : sequence of datetime-like
+        Date of each time step, shape (time,). Must support adding a
+        `datetime.timedelta` (cftime and datetime objects do).
+    group_index : np.ndarray
+        Integer array of shape (time,) mapping each day to a group.
+    first_month, last_month : int
+        Month in which each group should start and end, e.g. 1 and 12
+        for calendar years, 7 and 6 for July-June years.
+
+    Returns
+    -------
+    np.ndarray
+        Boolean array of shape (n_groups,).
+    """
+    n_groups = int(group_index.max()) + 1 if group_index.size else 0
+    complete = np.zeros(n_groups, dtype=bool)
+    for g in range(n_groups):
+        idx = np.where(group_index == g)[0]
+        if idx.size == 0:
+            continue
+        first, last = dates[idx[0]], dates[idx[-1]]
+        starts_ok = first.month == first_month and first.day == 1
+        ends_ok = (
+            last.month == last_month
+            and (last + timedelta(days=1)).month != last.month
+        )
+        complete[g] = starts_ok and ends_ok
+    return complete
 
 
 def growing_season_length(
     tas_data: np.ndarray,
     group_index: np.ndarray,
-    dates,
+    months: np.ndarray,
     fixed_threshold: float,
     run_len: int = 6,
-    first_half_months: tuple[int, ...] = (1, 2, 3, 4, 5, 6),
+    transition_month: int = 7,
 ) -> np.ndarray:
-    warm = tas_data >= fixed_threshold
-    cold = tas_data < fixed_threshold
+    """Growing season length per group, following climdex.pcic.
 
-    warm_runs = _count_consecutive_days(warm)
-    cold_runs = _count_consecutive_days(cold)
+    For each group (a year for the Northern Hemisphere, July-June for the
+    Southern Hemisphere) the series is split at the first day of
+    `transition_month`. The season starts at the first day of the first
+    run of at least `run_len` days with T > threshold in the first part,
+    and ends the day before the first run of at least `run_len` days with
+    T < threshold in the second part. If no end is found the season lasts
+    until the last day of the group; if no start is found it is 0.
 
+    Parameters
+    ----------
+    tas_data : np.ndarray
+        Daily mean temperature, shape (time, ...).
+    group_index : np.ndarray
+        Integer array of shape (time,) mapping each day to a group.
+    months : np.ndarray
+        Integer array of shape (time,) with the month of each day.
+    fixed_threshold : float
+        Temperature threshold (5 deg_C or 278.15 K).
+    run_len : int, optional
+        Minimum run length, by default 6.
+    transition_month : int, optional
+        First month of the second part of the group: 7 for the Northern
+        Hemisphere, 1 for the Southern Hemisphere.
+
+    Returns
+    -------
+    np.ndarray
+        Float32 array of shape (n_groups, ...). Groups that do not
+        contain `transition_month` are NaN.
+    """
     n_groups = int(group_index.max()) + 1 if group_index.size else 0
-    out = np.full((n_groups,) + tas_data.shape[1:], 0.0, dtype=np.float32)
-
-    months = np.fromiter((d.month for d in dates), dtype=int, count=len(dates))
-    first_half_months_set = set(first_half_months)
+    out = np.full((n_groups,) + tas_data.shape[1:], np.nan, dtype=np.float32)
 
     for g in range(n_groups):
         idx = np.where(group_index == g)[0]
         if idx.size == 0:
             continue
 
-        group_months = months[idx]
-
-        is_first_half = np.isin(group_months, list(first_half_months_set))
-        first_half = idx[is_first_half]
-        second_half = idx[~is_first_half]
-
-        if first_half.size == 0 or second_half.size == 0:
+        is_transition = months[idx] == transition_month
+        if not np.any(is_transition):
             continue
+        mid = int(np.argmax(is_transition))
 
-        start_idx = _first_run_start(
-            warm_runs,
-            int(first_half[0]),
-            int(first_half[-1]) + 1,
-            min_run_length=run_len,
+        group_data = tas_data[idx]
+        start = _first_run_start(
+            group_data[:mid] > fixed_threshold, min_run_length=run_len
         )
-
-        end_idx = _first_run_start(
-            cold_runs,
-            int(second_half[0]),
-            int(second_half[-1]) + 1,
-            min_run_length=run_len,
+        end = _first_run_start(
+            group_data[mid:] < fixed_threshold, min_run_length=run_len
         )
-
-        if first_half_months == (1, 2, 3, 4, 5, 6):
-            year_end_idx = idx[-1] if idx.size > 0 else -1
-        else:
-            year_end_idx = first_half[-1] if first_half.size > 0 else -1
-
-        both_found = (start_idx >= 0) & (end_idx >= 0) & (end_idx > start_idx)
-        warm_only = (start_idx >= 0) & (end_idx < 0)
-
-        gsl_standard = end_idx - start_idx
-
-        if year_end_idx >= 0:
-            gsl_year_round = year_end_idx - start_idx
-        else:
-            gsl_year_round = 0.0
 
         gsl = np.where(
-            both_found, gsl_standard, np.where(warm_only, gsl_year_round, 0.0)
-        )
+            start < 0,
+            0,
+            np.where(end < 0, idx.size - start, (mid + end) - start),
+        ).astype(np.float32)
 
-        out[g] = gsl.astype(np.float32)
+        # propagate missing values
+        gsl[np.any(np.isnan(group_data), axis=0)] = np.nan
+        out[g] = gsl
 
     return out
 

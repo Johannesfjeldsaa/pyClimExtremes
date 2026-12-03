@@ -62,7 +62,8 @@ savepath.mkdir(parents=True, exist_ok=True)
 # the full list as before.
 FIG5_ONLY = True
 FIG5_TEMPERATURE = ['fdETCCDI', 'suETCCDI', 'idETCCDI', 'trETCCDI',
-                    'txxETCCDI', 'txnETCCDI', 'tnxETCCDI', 'tnnETCCDI']
+                    'gslETCCDI', 'txxETCCDI', 'txnETCCDI', 'tnxETCCDI',
+                    'tnnETCCDI']
 FIG5_PRECIPITATION = ['cddETCCDI', 'cwdETCCDI', 'prcptotETCCDI',
                       'r10mmETCCDI', 'r20mmETCCDI', 'rx1dayETCCDI',
                       'rx5dayETCCDI', 'sdiiETCCDI']

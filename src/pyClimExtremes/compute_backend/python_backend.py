@@ -8,6 +8,7 @@ from numba import cuda  # type: ignore
 
 from pyClimExtremes.compute_backend.backend_registry import register_backend
 from pyClimExtremes.compute_backend.python_backend_helper_methods import (
+    complete_groups,
     growing_season_length,
     max_spell_length_by_group,
     precipitation_quantiles_estimation,
@@ -118,6 +119,7 @@ class PythonBackend:
             precipitation_quantiles_estimation
         )
         self._growing_season_length = growing_season_length
+        self._complete_groups = complete_groups
         self._max_spell_length_by_group = max_spell_length_by_group
         self._sum_spell_days_by_group = sum_spell_days_by_group
 
@@ -634,7 +636,8 @@ class PythonBackend:
     def gsl(
         self,
         compute_fq: str,
-        tas_data: np.ndarray,
+        tasmax_data: np.ndarray,
+        tasmin_data: np.ndarray,
         group_index: np.ndarray,
         fixed_threshold: float,
         time_array: np.ndarray | None = None,
@@ -642,6 +645,24 @@ class PythonBackend:
         calendar: str | None = None,
         lat: np.ndarray | None = None,
     ):
+        """Growing season length (GSL).
+
+        Annual count between the first span of at least 6 days with daily
+        mean temperature TG > 5 deg_C and the first span after July 1st
+        (January 1st in the Southern Hemisphere) of 6 days with
+        TG < 5 deg_C. As in climdex.pcic, TG = (TX + TN) / 2. In the
+        Southern Hemisphere the season runs from July to June and is
+        attributed to the year in which it starts.
+
+        Years that are not covered completely by the input (January-December
+        in the Northern Hemisphere, July-June in the Southern Hemisphere)
+        are NaN, e.g. the last Southern Hemisphere season of a series that
+        ends on December 31st.
+
+        The spells are fixed by the definition (the start spell lies in the
+        first half of the year, the end spell in the second half), so GSL
+        takes no spell convention.
+        """
         if compute_fq != "yr":
             err_msg = (
                 f"GSL only supports annual frequency 'yr', got '{compute_fq}'"
@@ -657,6 +678,16 @@ class PythonBackend:
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
 
+        if lat is None:
+            err_msg = (
+                "Latitude array is required for GSL computation "
+                "to determine hemispheres."
+            )
+            logger.error(err_msg, stack_info=True)
+            raise ValueError(err_msg)
+
+        tas_data = (tasmax_data + tasmin_data) / 2.0
+
         dates = _normalize_dates_sequence(
             num2date(time_array, units=time_units, calendar=calendar)
         )
@@ -668,52 +699,60 @@ class PythonBackend:
         )
 
         n_groups = int(group_index.max()) + 1 if group_index.size else 0
-        out = np.full((n_groups,) + tas_data.shape[1:], 0.0, dtype=np.float32)
-
-        if lat is None:
-            raise ValueError(
-                "Latitude array is required for GSL computation "
-                "to determine hemispheres."
-            )
+        out = np.full(
+            (n_groups,) + tas_data.shape[1:], np.nan, dtype=np.float32
+        )
 
         nh_mask = lat >= 0
         sh_mask = lat < 0
 
-        gsl_nh = self._growing_season_length(
-            tas_data=tas_data,
-            group_index=group_index,
-            dates=dates,
-            fixed_threshold=fixed_threshold,
-            run_len=6,
-            first_half_months=(1, 2, 3, 4, 5, 6),
-        )
-        out[:, nh_mask, :] = gsl_nh[:, nh_mask, :]
+        # --- Northern Hemisphere: calendar years, split at July 1st
+        if np.any(nh_mask):
+            gsl_nh = self._growing_season_length(
+                tas_data=tas_data[:, nh_mask],
+                group_index=group_index,
+                months=months,
+                fixed_threshold=fixed_threshold,
+                run_len=6,
+                transition_month=7,
+            )
+            nh_complete = self._complete_groups(
+                dates, group_index, first_month=1, last_month=12
+            )
+            gsl_nh[~nh_complete] = np.nan
+            out[:, nh_mask] = gsl_nh
 
-        valid_years = (years.min(), years.max())
-        years_gsl = years - (months < 7).astype(int)
+        # --- Southern Hemisphere: July-June years, split at January 1st
+        if np.any(sh_mask):
+            first_year = years.min()
+            years_gsl = years - (months < 7).astype(int)
+            inset = years_gsl >= first_year
 
-        inset = years_gsl >= valid_years[0]
-        tas_sh = tas_data[inset]
-        dates_sh = np.asarray(dates)[inset]
-        years_gsl_sh = years_gsl[inset]
+            unique_gsl_years, inv_gsl = np.unique(
+                years_gsl[inset], return_inverse=True
+            )
+            gsl_sh = self._growing_season_length(
+                tas_data=tas_data[inset][:, sh_mask],
+                group_index=inv_gsl,
+                months=months[inset],
+                fixed_threshold=fixed_threshold,
+                run_len=6,
+                transition_month=1,
+            )
+            sh_complete = self._complete_groups(
+                [d for d, keep in zip(dates, inset) if keep],
+                inv_gsl,
+                first_month=7,
+                last_month=6,
+            )
+            gsl_sh[~sh_complete] = np.nan
 
-        unique_gsl_years, inv_gsl = np.unique(
-            years_gsl_sh, return_inverse=True
-        )
-
-        gsl_sh = self._growing_season_length(
-            tas_data=tas_sh,
-            group_index=inv_gsl,
-            dates=dates_sh,
-            fixed_threshold=fixed_threshold,
-            run_len=6,
-            first_half_months=(7, 8, 9, 10, 11, 12),
-        )
-
-        for i, yg in enumerate(unique_gsl_years):
-            year_idx = int(yg) - years.min()
-            if 0 <= year_idx < n_groups:
-                out[year_idx, sh_mask, :] = gsl_sh[i][sh_mask, :]
+            sh_out = out[:, sh_mask]
+            for i, yg in enumerate(unique_gsl_years):
+                year_idx = int(yg) - first_year
+                if 0 <= year_idx < n_groups:
+                    sh_out[year_idx] = gsl_sh[i]
+            out[:, sh_mask] = sh_out
 
         logger.debug(f"Computed GSL with shape {out.shape}")
         return out
