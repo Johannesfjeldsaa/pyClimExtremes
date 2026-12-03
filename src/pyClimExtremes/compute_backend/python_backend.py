@@ -634,7 +634,8 @@ class PythonBackend:
     def gsl(
         self,
         compute_fq: str,
-        tas_data: np.ndarray,
+        tasmax_data: np.ndarray,
+        tasmin_data: np.ndarray,
         group_index: np.ndarray,
         fixed_threshold: float,
         time_array: np.ndarray | None = None,
@@ -642,6 +643,16 @@ class PythonBackend:
         calendar: str | None = None,
         lat: np.ndarray | None = None,
     ):
+        """Growing season length (GSL).
+
+        Annual count between the first span of at least 6 days with daily
+        mean temperature TG > 5 deg_C and the first span after July 1st
+        (January 1st in the Southern Hemisphere) of 6 days with
+        TG < 5 deg_C. As in climdex.pcic, TG = (TX + TN) / 2. In the
+        Southern Hemisphere the season runs from July to June and is
+        attributed to the year in which it starts; the last year is NaN
+        since it is incomplete.
+        """
         if compute_fq != "yr":
             err_msg = (
                 f"GSL only supports annual frequency 'yr', got '{compute_fq}'"
@@ -656,6 +667,16 @@ class PythonBackend:
             )
             logger.error(err_msg, stack_info=True)
             raise ValueError(err_msg)
+
+        if lat is None:
+            err_msg = (
+                "Latitude array is required for GSL computation "
+                "to determine hemispheres."
+            )
+            logger.error(err_msg, stack_info=True)
+            raise ValueError(err_msg)
+
+        tas_data = (tasmax_data + tasmin_data) / 2.0
 
         dates = _normalize_dates_sequence(
             num2date(time_array, units=time_units, calendar=calendar)

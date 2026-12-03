@@ -111,7 +111,7 @@ class GSLIndex(BaseIndex):
         "K": "days",
     }
     fixed_threshold = {"deg_C": 5.0, "K": 278.15}
-    required_vars = ["tas"]
+    required_vars = ["tasmax", "tasmin"]
     frequencies = ["yr"]
     backend_callable_name = "gsl"
 
