@@ -8,6 +8,7 @@ from numba import cuda  # type: ignore
 
 from pyClimExtremes.compute_backend.backend_registry import register_backend
 from pyClimExtremes.compute_backend.python_backend_helper_methods import (
+    complete_groups,
     growing_season_length,
     max_spell_length_by_group,
     precipitation_quantiles_estimation,
@@ -118,6 +119,7 @@ class PythonBackend:
             precipitation_quantiles_estimation
         )
         self._growing_season_length = growing_season_length
+        self._complete_groups = complete_groups
         self._max_spell_length_by_group = max_spell_length_by_group
         self._sum_spell_days_by_group = sum_spell_days_by_group
 
@@ -650,8 +652,16 @@ class PythonBackend:
         (January 1st in the Southern Hemisphere) of 6 days with
         TG < 5 deg_C. As in climdex.pcic, TG = (TX + TN) / 2. In the
         Southern Hemisphere the season runs from July to June and is
-        attributed to the year in which it starts; the last year is NaN
-        since it is incomplete.
+        attributed to the year in which it starts.
+
+        Years that are not covered completely by the input (January-December
+        in the Northern Hemisphere, July-June in the Southern Hemisphere)
+        are NaN, e.g. the last Southern Hemisphere season of a series that
+        ends on December 31st.
+
+        The spells are fixed by the definition (the start spell lies in the
+        first half of the year, the end spell in the second half), so GSL
+        takes no spell convention.
         """
         if compute_fq != "yr":
             err_msg = (
@@ -706,6 +716,10 @@ class PythonBackend:
                 run_len=6,
                 transition_month=7,
             )
+            nh_complete = self._complete_groups(
+                dates, group_index, first_month=1, last_month=12
+            )
+            gsl_nh[~nh_complete] = np.nan
             out[:, nh_mask] = gsl_nh
 
         # --- Southern Hemisphere: July-June years, split at January 1st
@@ -725,14 +739,19 @@ class PythonBackend:
                 run_len=6,
                 transition_month=1,
             )
+            sh_complete = self._complete_groups(
+                [d for d, keep in zip(dates, inset) if keep],
+                inv_gsl,
+                first_month=7,
+                last_month=6,
+            )
+            gsl_sh[~sh_complete] = np.nan
 
             sh_out = out[:, sh_mask]
             for i, yg in enumerate(unique_gsl_years):
                 year_idx = int(yg) - first_year
                 if 0 <= year_idx < n_groups:
                     sh_out[year_idx] = gsl_sh[i]
-            # last July-June season is incomplete
-            sh_out[-1] = np.nan
             out[:, sh_mask] = sh_out
 
         logger.debug(f"Computed GSL with shape {out.shape}")

@@ -3,6 +3,7 @@
 # ==================================================================== #
 
 import math
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
@@ -54,6 +55,52 @@ def _first_run_start(
             )
 
     return first_start
+
+
+def complete_groups(
+    dates,
+    group_index: np.ndarray,
+    first_month: int,
+    last_month: int,
+) -> np.ndarray:
+    """Flag groups that cover whole months from `first_month` to
+    `last_month`.
+
+    A group is complete when its first day is day 1 of `first_month` and
+    its last day is the last day of `last_month` (the following day lies
+    in another month, which handles every calendar). Gaps inside a group
+    are not checked.
+
+    Parameters
+    ----------
+    dates : sequence of datetime-like
+        Date of each time step, shape (time,). Must support adding a
+        `datetime.timedelta` (cftime and datetime objects do).
+    group_index : np.ndarray
+        Integer array of shape (time,) mapping each day to a group.
+    first_month, last_month : int
+        Month in which each group should start and end, e.g. 1 and 12
+        for calendar years, 7 and 6 for July-June years.
+
+    Returns
+    -------
+    np.ndarray
+        Boolean array of shape (n_groups,).
+    """
+    n_groups = int(group_index.max()) + 1 if group_index.size else 0
+    complete = np.zeros(n_groups, dtype=bool)
+    for g in range(n_groups):
+        idx = np.where(group_index == g)[0]
+        if idx.size == 0:
+            continue
+        first, last = dates[idx[0]], dates[idx[-1]]
+        starts_ok = first.month == first_month and first.day == 1
+        ends_ok = (
+            last.month == last_month
+            and (last + timedelta(days=1)).month != last.month
+        )
+        complete[g] = starts_ok and ends_ok
+    return complete
 
 
 def growing_season_length(

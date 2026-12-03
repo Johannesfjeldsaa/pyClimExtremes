@@ -74,6 +74,41 @@ def _resolve_spell_convention(spell_convention_arg, index_class) -> str | None:
     return convention
 
 
+def _check_spell_settings_targets(
+    index_list,
+    spells_can_span_groups_dict: dict,
+    spell_convention_arg,
+) -> None:
+    """Refuse per-index spell settings for requested indices that are not
+    spell-duration indices (e.g. GSL, whose spells are fixed by its
+    definition). Without this check such settings would be ignored.
+
+    Settings given as one string for all spell indices, and dict keys
+    that name indices not requested in this call, are left alone.
+    """
+    per_index_settings = {"spells_can_span_groups": spells_can_span_groups_dict}
+    if isinstance(spell_convention_arg, dict):
+        per_index_settings["spell_convention"] = spell_convention_arg
+
+    for index_class in index_list:
+        if hasattr(index_class, "spells_can_span_groups"):
+            continue
+        names = {index_class.index_id} | set(
+            getattr(index_class, "index_aliases", [])
+        )
+        for setting, values in per_index_settings.items():
+            targeted = sorted(names & set(values or {}))
+            if not targeted:
+                continue
+            err_msg = (
+                f"'{setting}' was given for {targeted}, but "
+                f"'{index_class.index_id}' is not a spell-duration index, "
+                "so the setting would have no effect. Remove it."
+            )
+            logger.error(err_msg, stack_info=True)
+            raise ValueError(err_msg)
+
+
 def _add_spell_convention_meta(meta_for_file: dict, convention) -> None:
     """Record an explicit spell convention in the filename and attributes."""
     if convention is None:
@@ -426,6 +461,9 @@ def compute_indices(
     threshold_dict = kwargs.get("threshold", {})
     spells_can_span_groups_dict = kwargs.get("spells_can_span_groups", {})
     spell_convention_arg = kwargs.get("spell_convention", None)
+    _check_spell_settings_targets(
+        index_list, spells_can_span_groups_dict, spell_convention_arg
+    )
     backend_kwargs = kwargs.get("backend_kwargs", {})
     window_size = kwargs.get("window_size", 5)
     bootstrap_samples = kwargs.get("bootstrap_samples", False)
