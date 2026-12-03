@@ -95,7 +95,7 @@ class TRINDEX(BaseIndex):
     backend_callable_name = "tr"
 
 
-# @register_index
+@register_index
 class GSLIndex(BaseIndex):
     """
     Growing season length (gslETCCDI).

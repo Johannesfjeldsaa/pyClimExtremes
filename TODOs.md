@@ -10,7 +10,6 @@
 * Bootstrap quantiles
 * more debug logging
 * look for duplicate code and pull out to utils
-* fix GSL
 * implement more indices
     * sector keywords
     * https://www.climdex.org/learn/indices/
