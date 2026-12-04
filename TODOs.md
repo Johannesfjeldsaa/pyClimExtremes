@@ -24,6 +24,17 @@
 * faster io
 * logo
 * threshold file computation for seasons and months, not fixing `prepare_time_groupings()` to "yr"
+* require consecutive days in the input: `compute_indices` assumes a daily
+  series without gaps, but does not check it. Across a gap (e.g. model output
+  saved only for 2015–2130 and 2151–2285):
+    * rolling windows (rx5day) join days that are not consecutive;
+    * GSL puts Southern-Hemisphere seasons after the gap in the wrong year
+      (`year_idx = yg - first_year`, while the group index from `np.unique`
+      only counts the years present);
+    * spells could continue across the gap.
+  Either raise on non-consecutive time steps (and on duplicated days) or split
+  the series into blocks of consecutive days internally. Workaround in the
+  emis_overshoot_analysis production: compute per block, then concatenate.
 
 ## Unit tests
 
